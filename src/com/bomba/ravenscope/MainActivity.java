@@ -34,7 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * RavenScope: a WebView around assets/dashboard.html and assets/lens.html.
+ * BombaScope: a WebView around assets/dashboard.html and assets/lens.html.
  *
  * Java pushes data into the page with these hooks (same as the first version):
  *   window.__perms({granted, wifiOn})

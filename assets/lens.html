@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>RavenScope Lens</title>
+<title>BombaScope Lens</title>
 <meta name="claude:search" content="A phone viewfinder that turns the screen into a see-through-the-wall scope: hold it up, point it, and a heat-style figure appears behind the wall where motion is sensed. Night, thermal and X-ray looks over the camera image, a compass tape, a target arrow and a shutter that saves a stamped snapshot. Like a sci-fi thermal goggle or wall scanner app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
@@ -43,7 +43,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 </style>
 <header id="top">
   <button id="back">‹ Back</button>
-  <h1>Raven<span>Scope</span><span class="lw" style="color:inherit"> Lens</span></h1>
+  <h1>Bomba<span>Scope</span><span class="lw" style="color:inherit"> Lens</span></h1>
   <span id="badge" class="badge sim">Simulator</span>
   <span id="hd">0°</span>
 </header>
@@ -659,14 +659,14 @@ $('pick').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image
 function applyMode(){cam.style.filter=FILTERS[mode];
   showNote();const st=mode==='studs';$('editRoom').style.display=mode==='room'?'block':'none';$('studs').style.display=st?'block':'none';$('read').style.display=st?'none':'block';
   try{if(window.Android){st?Android.startMag():Android.stopMag()}}catch(e){}
-  $('note').textContent=st?(window.Android?'Live magnetometer. The sensor is usually near the top of the phone.':'Sample readings here. Real readings need the RavenScope app.')
+  $('note').textContent=st?(window.Android?'Live magnetometer. The sensor is usually near the top of the phone.':'Sample readings here. Real readings need the BombaScope app.')
     :mode==='room'?'Room next door, as you laid it out. Drag up or down to look at the floor or ceiling.'
     :live?'Live Wi-Fi motion sensing. Direction is a rough left / centre / right estimate.':'Sample data: simulated person. Drag or turn to look around · tap to hide controls.';
   document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode))}
 document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;applyMode()});
 $('lockBtn').onclick=()=>{startCompass();lockH=heading;dragH=0;flashMsg('Wall centred at '+Math.round((heading+360)%360)+'°')};
 
-/* ---- data: live from the RavenScope app, otherwise a labelled simulation ---- */
+/* ---- data: live from the BombaScope app, otherwise a labelled simulation ---- */
 window.__perms=()=>{};
 window.__sample=o=>{if(!live||!dsp)return;if(o.connected)dsp.addConnected(o.t,o.ssid,o.bssid,o.rssi,o.freq)};
 window.__scan=o=>{if(!live||!dsp)return;dsp.addScan(o.t,o.aps)};
@@ -950,14 +950,14 @@ $('shoot').onclick=()=>{startCompass();
   const grd=g.createRadialGradient(c.width/2,c.height/2,c.width*.3,c.width/2,c.height/2,c.width*.8);grd.addColorStop(0,'rgba(0,0,0,0)');grd.addColorStop(1,'rgba(0,0,0,.6)');g.fillStyle=grd;g.fillRect(0,0,c.width,c.height);
   g.font=`700 ${16*dpr}px Rajdhani,sans-serif`;g.fillStyle='#35c8ff';g.textAlign='left';
   const d=new Date(),stamp=d.toLocaleDateString()+' '+d.toLocaleTimeString();
-  g.fillText('RAVENSCOPE LENS · '+stamp,14*dpr,c.height-38*dpr);
+  g.fillText('BOMBASCOPE LENS · '+stamp,14*dpr,c.height-38*dpr);
   g.fillText((WORD[R.state]||R.state)+' · '+Math.round(R.conf*100)+'% · heading '+Math.round((view()+360)%360)+'°'+(live?'':' · SIMULATED'),14*dpr,c.height-16*dpr);
   $('flash').style.opacity='.8';setTimeout(()=>$('flash').style.opacity='0',90);
   c.toBlob(b=>{lastBlob=b;$('shotImg').src=URL.createObjectURL(b);$('shot').style.display='flex'},'image/jpeg',.9)};
 $('closeBtn').onclick=()=>$('shot').style.display='none';
 let dl=null;
 try{window.claude?.use?.('downloads').then(x=>{dl=x}).catch(()=>{})}catch(e){}
-$('saveBtn').onclick=async()=>{if(!lastBlob)return;const name='ravenscope-'+Date.now()+'.jpg';
+$('saveBtn').onclick=async()=>{if(!lastBlob)return;const name='bombascope-'+Date.now()+'.jpg';
   if(dl){try{await dl.save({filename:name,data:lastBlob});return}catch(e){}}
   try{const a=document.createElement('a');a.href=$('shotImg').src;a.download=name;a.click()}catch(e){}
   $('shotHint').textContent='If nothing saved, press and hold the picture and choose Save image.'};

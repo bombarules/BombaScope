@@ -1,9 +1,9 @@
-# RavenScope
+# BombaScope
 
 Wi-Fi motion sensing for Android, with a camera Lens view, a magnetometer stud finder and a Room mode.
 
 **Install the latest build on your phone:**
-https://github.com/bombarules/BombaScope/releases/latest/download/RavenScope.apk
+https://github.com/bombarules/BombaScope/releases/latest/download/BombaScope.apk
 
 Every push to `main` builds a new APK and posts it under Releases.
 

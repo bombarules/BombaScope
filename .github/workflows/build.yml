@@ -1,4 +1,4 @@
-name: Build RavenScope APK
+name: Build BombaScope APK
 on:
   push:
     branches: [main]
@@ -27,12 +27,12 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: gradle assembleRelease --stacktrace
       - name: Name the APK
-        run: cp build/outputs/apk/release/*.apk RavenScope.apk
+        run: cp build/outputs/apk/release/*.apk BombaScope.apk
       - name: Publish as a release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: RavenScope build ${{ github.run_number }}
-          body: Open this page on your phone and tap RavenScope.apk to install.
-          files: RavenScope.apk
+          name: BombaScope build ${{ github.run_number }}
+          body: Open this page on your phone and tap BombaScope.apk to install.
+          files: BombaScope.apk
           make_latest: true
