@@ -5,10 +5,10 @@ plugins { id 'com.android.application' version '8.5.2' }
 def ks = System.getenv('KEYSTORE_FILE')
 
 android {
-    namespace 'com.bomba.ravenscope'
+    namespace 'com.bomba.bombascope'
     compileSdk 34
     defaultConfig {
-        applicationId 'com.bomba.ravenscope'
+        applicationId 'com.bomba.bombascope'
         minSdk 26
         targetSdk 34
         // Each GitHub build gets a higher number so it installs over the last one.

@@ -1,4 +1,4 @@
-package com.bomba.ravenscope;
+package com.bomba.bombascope;
 
 import android.Manifest;
 import android.app.Activity;
