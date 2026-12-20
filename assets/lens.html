@@ -623,12 +623,22 @@ function makeWall(){const c=document.createElement('canvas');c.width=512;c.heigh
   wallTex=c}
 
 /* ---- heading: compass when allowed, drag otherwise ---- */
-function onOri(e){let h=null;
-  if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;
-  else if(e.absolute&&typeof e.alpha==='number')h=360-e.alpha;
-  else if(typeof e.alpha==='number')h=360-e.alpha;
-  if(h!=null&&isFinite(h)){if(!useCompass){useCompass=true;lockH=h;}
-    heading=heading+wrap(h-heading)*.25}}
+// Heading = the way the back camera points. The BombaScope app sends it from Android's
+// rotation sensor (window.__heading); in a browser it is worked out from deviceorientation.
+let nativeH=false,gotAbs=false;
+function feedHeading(h){if(h==null||!isFinite(h))return;h=(h+360)%360;
+  if(!useCompass){useCompass=true;heading=h;lockH=h;return}
+  const d=wrap(h-heading);heading=(heading+d*(Math.abs(d)>25?.35:.12)+360)%360}
+window.__heading=o=>{nativeH=true;feedHeading(o.h)};
+function camHeading(a,b,g){const r=Math.PI/180,cA=Math.cos(a*r),sA=Math.sin(a*r),cB=Math.cos(b*r),sB=Math.sin(b*r),cG=Math.cos(g*r),sG=Math.sin(g*r);
+  const vx=-(cA*sG+cG*sA*sB),vy=-(sA*sG-cA*cG*sB);           // back-camera direction, east / north
+  if(Math.hypot(vx,vy)>.35)return Math.atan2(vx,vy)/r;
+  return Math.atan2(-cB*sA,cA*cB)/r}                          // phone lying flat: use its top edge
+function onOri(e){if(nativeH)return;
+  if(typeof e.webkitCompassHeading==='number'){feedHeading(e.webkitCompassHeading);return}
+  if(e.type==='deviceorientationabsolute')gotAbs=true;
+  else if(gotAbs||!e.absolute)return;                         // ignore the un-anchored source
+  if(e.alpha==null)return;feedHeading(camHeading(e.alpha,e.beta||0,e.gamma||0))}
 function startCompass(){try{
   const D=window.DeviceOrientationEvent;
   const go=()=>{addEventListener('deviceorientationabsolute',onOri);addEventListener('deviceorientation',onOri)};

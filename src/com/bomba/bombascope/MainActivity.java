@@ -42,6 +42,7 @@ import java.util.List;
  *   window.__scan({t, throttled, fresh, aps:[{ssid, bssid, rssi, freq}]})
  * New in this version:
  *   window.__mag({t, x, y, z})        magnetometer, microtesla, about 25 per second
+ *   window.__heading({h, acc})        compass heading of the back camera, degrees, about 30 per second
  * The page calls back through window.Android:
  *   requestPerms(), rescan(), startMag(), stopMag(), vibrate(ms)
  */
@@ -56,6 +57,10 @@ public class MainActivity extends Activity implements SensorEventListener {
     private WifiManager wifi;
     private SensorManager sensors;
     private Sensor magnetometer;
+    private Sensor rotation;
+    private final float[] rotM = new float[9];
+    private long lastHeadPush = 0;
+    private int headAcc = 3;
     private final Handler main = new Handler(Looper.getMainLooper());
     private PermissionRequest pendingCamera;
     private boolean pageReady = false;
@@ -85,6 +90,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         magnetometer = sensors != null ? sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) : null;
+        rotation = sensors != null ? sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) : null;
 
         web = new WebView(this);
         setContentView(web);
@@ -236,18 +242,33 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (magnetometer == null || on == magOn) return;
         magOn = on;
         if (on) sensors.registerListener(this, magnetometer, SensorManager.SENSOR_DELAY_GAME);
-        else sensors.unregisterListener(this);
+        else sensors.unregisterListener(this, magnetometer);
     }
 
     @Override
     public void onSensorChanged(SensorEvent e) {
         long now = System.currentTimeMillis();
+        if (e.sensor.getType() == Sensor.TYPE_ROTATION_VECTOR) {
+            if (now - lastHeadPush < 33 || !pageReady) return;
+            lastHeadPush = now;
+            SensorManager.getRotationMatrixFromVector(rotM, e.values);
+            // Back camera looks along the device's -Z axis. Earth frame: x = east, y = north.
+            double vx = -rotM[2], vy = -rotM[5];
+            double h;
+            if (Math.hypot(vx, vy) > 0.35) h = Math.toDegrees(Math.atan2(vx, vy));
+            else h = Math.toDegrees(Math.atan2(rotM[1], rotM[4]));   // lying flat: top edge
+            if (h < 0) h += 360;
+            js("window.__heading&&window.__heading({h:" + Math.round(h * 10) / 10.0 + ",acc:" + headAcc + "})");
+            return;
+        }
         if (now - lastMagPush < 40 || !pageReady) return;   // about 25 per second
         lastMagPush = now;
         js("window.__mag&&window.__mag({t:" + now + ",x:" + e.values[0] + ",y:" + e.values[1] + ",z:" + e.values[2] + "})");
     }
 
-    @Override public void onAccuracyChanged(Sensor s, int a) { }
+    @Override public void onAccuracyChanged(Sensor s, int a) {
+        if (s.getType() == Sensor.TYPE_MAGNETIC_FIELD || s.getType() == Sensor.TYPE_ROTATION_VECTOR) headAcc = a;
+    }
 
     /* ---------------- plumbing ---------------- */
 
@@ -284,6 +305,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         else registerReceiver(scanReceiver, f);
         main.post(sampler);
         pushPerms();
+        if (rotation != null) sensors.registerListener(this, rotation, SensorManager.SENSOR_DELAY_GAME);
     }
 
     @Override
@@ -291,7 +313,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         super.onPause();
         main.removeCallbacks(sampler);
         try { unregisterReceiver(scanReceiver); } catch (Exception ignored) { }
-        if (magOn) { sensors.unregisterListener(this); magOn = false; }
+        if (sensors != null) sensors.unregisterListener(this);
+        magOn = false;
     }
 
     @Override
