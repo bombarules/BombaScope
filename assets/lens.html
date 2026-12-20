@@ -629,7 +629,8 @@ let nativeH=false,gotAbs=false;
 function feedHeading(h){if(h==null||!isFinite(h))return;h=(h+360)%360;
   if(!useCompass){useCompass=true;heading=h;lockH=h;return}
   const d=wrap(h-heading);heading=(heading+d*(Math.abs(d)>25?.35:.12)+360)%360}
-window.__heading=o=>{nativeH=true;feedHeading(o.h)};
+let calWarn=0;window.__heading=o=>{nativeH=true;feedHeading(o.h);
+  if(o.acc<2&&Date.now()-calWarn>20000){calWarn=Date.now();$('note').textContent='Compass unsure: wave the phone in a figure 8 a few times, away from metal.';showNote()}};
 function camHeading(a,b,g){const r=Math.PI/180,cA=Math.cos(a*r),sA=Math.sin(a*r),cB=Math.cos(b*r),sB=Math.sin(b*r),cG=Math.cos(g*r),sG=Math.sin(g*r);
   const vx=-(cA*sG+cG*sA*sB),vy=-(sA*sG-cA*cG*sB);           // back-camera direction, east / north
   if(Math.hypot(vx,vy)>.35)return Math.atan2(vx,vy)/r;
