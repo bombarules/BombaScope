@@ -1,0 +1,38 @@
+name: Build RavenScope APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: '8.7' }
+      - name: Load signing key (if the repo has one)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ravenscope.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/ravenscope.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build APK
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: gradle assembleRelease --stacktrace
+      - name: Name the APK
+        run: cp build/outputs/apk/release/*.apk RavenScope.apk
+      - name: Publish as a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: RavenScope build ${{ github.run_number }}
+          body: Open this page on your phone and tap RavenScope.apk to install.
+          files: RavenScope.apk
+          make_latest: true

@@ -1,0 +1,45 @@
+// Gradle build for GitHub Actions. AIDE ignores this file and builds the same folders directly.
+plugins { id 'com.android.application' version '8.5.2' }
+
+// Optional fixed signing key, supplied by the workflow from repo secrets (never stored in the repo).
+def ks = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'com.bomba.ravenscope'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.bomba.ravenscope'
+        minSdk 26
+        targetSdk 34
+        // Each GitHub build gets a higher number so it installs over the last one.
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger() + 1)
+        versionName "2.0." + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KEYSTORE_PASS')
+                keyAlias 'ravenscope'
+                keyPassword System.getenv('KEYSTORE_PASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            // With no key secret, sign with the build machine's debug key so the APK still installs.
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'gradle/AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+            assets.srcDirs = ['assets']
+        }
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

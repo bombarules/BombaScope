@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>RavenScope</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, Roboto, "Segoe UI", sans-serif;
+    color: #e8f2f8; background: #050b14; overflow-x: hidden;
+    min-height: 100vh;
+  }
+  /* ambient aurora */
+  .aurora { position: fixed; inset: -20%; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(45% 35% at 18% 12%, rgba(20,120,110,.55), transparent 70%),
+      radial-gradient(40% 32% at 85% 8%, rgba(38,64,160,.5), transparent 70%),
+      radial-gradient(50% 40% at 70% 88%, rgba(16,90,60,.45), transparent 70%),
+      radial-gradient(35% 30% at 8% 82%, rgba(80,40,140,.35), transparent 70%);
+    animation: drift 26s ease-in-out infinite alternate; }
+  @keyframes drift { from { transform: translate(-2%,-1%) scale(1); }
+                     to   { transform: translate(2%,2%) scale(1.06); } }
+  @media (prefers-reduced-motion: reduce) { .aurora { animation: none; } }
+
+  .wrap { position: relative; z-index: 1; padding: 10px; max-width: 1600px;
+    margin: 0 auto; width: 100%; }
+  header { display: flex; align-items: center; gap: 10px; padding: 4px 4px 10px;
+    flex-wrap: wrap; min-width: 0; }
+  .logo { width: 34px; height: 34px; border-radius: 50%; flex: none;
+    border: 2px solid #2ee66b; position: relative;
+    background: radial-gradient(circle at 50% 50%, transparent 30%, rgba(46,230,107,.14) 31%, transparent 32%),
+                conic-gradient(from 0deg, rgba(46,230,107,.75), transparent 70deg, transparent 360deg),
+                #071423; }
+  h1 { font-size: 22px; letter-spacing: .4px; font-weight: 700; }
+  h1 span { color: #2ee66b; }
+  .badge { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; padding: 3px 9px;
+    border-radius: 20px; background: rgba(46,230,107,.16); color: #2ee66b;
+    border: 1px solid rgba(46,230,107,.55); }
+  .badge.sim { background: rgba(255,176,32,.16); color: #ffb020; border-color: rgba(255,176,32,.6); }
+  .clock { margin-left: auto; font-variant-numeric: tabular-nums; color: #b9d2e0;
+    font-size: 15px; flex: none; }
+  .scanline { width: 100%; font-size: 12px; color: #8fb0c2; padding: 0 4px 8px;
+    overflow-wrap: anywhere; }
+
+  /* minmax(0,…) + min-width:0 everywhere: grid/flex items otherwise refuse
+     to shrink below their content and push panels off a narrow screen. */
+  .grid { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+  .col { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr);
+    align-content: start; min-width: 0; }
+  @media (min-width: 900px) {
+    .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+      align-items: start; }
+  }
+  .panel { background: rgba(16,32,48,.55); border: 1px solid rgba(140,200,230,.18);
+    border-radius: 16px; padding: 12px 14px; min-width: 0; max-width: 100%;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+  .ptitle { font-size: 11px; font-weight: 800; letter-spacing: 1.6px; color: #8fb0c2;
+    margin-bottom: 8px; display: flex; justify-content: space-between;
+    flex-wrap: wrap; gap: 2px 8px; overflow-wrap: anywhere; }
+  .ptitle .live { color: #2ee66b; }
+
+  #stateWord { font-size: clamp(34px, 11vw, 64px); font-weight: 800; letter-spacing: 2px;
+    line-height: 1.05; transition: color .4s; overflow-wrap: anywhere; }
+  .st-EMPTY { color: #7d97a8; } .st-STILL { color: #4db8ff; }
+  .st-MOTION { color: #2ee66b; } .st-ACTIVE { color: #ffb020; }
+  .st-CALIBRATING { color: #c9a7ff; }
+  .statrow { display: flex; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+  .stat { flex: 1 1 0; min-width: 0; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere; }
+  .stat i { font-style: normal; font-size: 11px; color: #8fb0c2; letter-spacing: .8px;
+    display: block; overflow-wrap: break-word; }
+  .confbar { height: 8px; border-radius: 5px; background: rgba(255,255,255,.09);
+    margin-top: 10px; overflow: hidden; }
+  .confbar div { height: 100%; width: 0%; border-radius: 5px;
+    background: linear-gradient(90deg, #1d9e57, #2ee66b, #ffb020); transition: width .3s; }
+  #calibBox { display: none; margin-top: 10px; font-size: 13px; color: #d9c8ff; }
+  #calibBar { height: 8px; border-radius: 5px; background: rgba(255,255,255,.09);
+    margin-top: 6px; overflow: hidden; }
+  #calibBar div { height: 100%; width: 0%; background: #c9a7ff; transition: width .25s linear; }
+  .anomaly { outline: 2px solid rgba(255,80,80,.85); }
+
+  canvas.scope { width: 100%; max-width: 100%; aspect-ratio: 1; display: block; }
+  canvas.water { width: 100%; max-width: 100%; height: 110px; display: block; }
+
+  .sector { display: flex; gap: 8px; }
+  .sector div { flex: 1 1 0; min-width: 0; text-align: center; padding: 8px 2px 6px;
+    border-radius: 10px; overflow-wrap: anywhere;
+    background: rgba(255,255,255,.05); font-size: 11px; letter-spacing: 1px; color: #8fb0c2;
+    position: relative; overflow: hidden; }
+  .sector div i { position: absolute; left: 0; bottom: 0; height: 3px; background: #2ee66b; width: 0%; }
+  .sector div.on { color: #eafff1; background: rgba(46,230,107,.14); }
+
+  .aprow { display: flex; align-items: center; gap: 8px; padding: 6px 0;
+    border-bottom: 1px solid rgba(140,200,230,.09); font-size: 13px; min-width: 0; }
+  .aprow:last-child { border-bottom: none; }
+  .aprow .nm { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
+  .aprow .nm small { display: block; color: #8fb0c2; font-size: 11px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .aprow .db { font-variant-numeric: tabular-nums; font-weight: 700; flex: none;
+    text-align: right; white-space: nowrap; }
+  .aprow canvas { width: 84px; height: 24px; flex: 0 1 84px; min-width: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #5a7484; flex: none; }
+  .dot.conn { background: #2ee66b; box-shadow: 0 0 8px #2ee66b; }
+  .empty-note { color: #8fb0c2; font-size: 13px; padding: 6px 0; }
+
+  #log { font-size: 12.5px; line-height: 1.55; max-height: 190px; overflow: hidden;
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  #log .tm { color: #6e8fa3; margin-right: 7px; }
+  #log .alert { color: #b6ffcb; } #log .anomaly-t { color: #ff9a9a; font-weight: 700; }
+  #log .ok { color: #8fe3ff; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 11.5px; padding: 5px 10px; border-radius: 20px; max-width: 100%;
+    overflow-wrap: anywhere;
+    border: 1px solid rgba(46,230,107,.5); color: #b6ffcb; background: rgba(46,230,107,.1); }
+  .chip.locked { border-color: rgba(160,170,180,.35); color: #93a7b5; background: rgba(255,255,255,.04); }
+  .chip b { letter-spacing: .6px; }
+
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; font-size: 14px; font-weight: 700; color: #eafff1;
+    background: rgba(46,230,107,.16); border: 1px solid rgba(46,230,107,.55);
+    border-radius: 12px; padding: 10px 16px; min-height: 44px; }
+  button:active { background: rgba(46,230,107,.32); }
+  button.ghost { background: rgba(255,255,255,.06); border-color: rgba(140,200,230,.35); color: #cfe4f0; }
+  .slider { flex: 1 1 140px; min-width: 0; font-size: 12px; color: #8fb0c2; }
+  .slider input { width: 100%; accent-color: #2ee66b; height: 32px; }
+
+  .limits { font-size: 12.5px; line-height: 1.55; color: #a9c3d2; }
+  .limits b { color: #e8f2f8; }
+
+  #overlay { position: fixed; inset: 0; z-index: 10; display: none;
+    background: rgba(4,10,18,.78); backdrop-filter: blur(6px);
+    align-items: center; justify-content: center; padding: 18px; }
+  #overlay .card { max-width: min(460px, 100%); background: rgba(16,32,48,.92);
+    border: 1px solid rgba(140,200,230,.3); border-radius: 18px; padding: 22px;
+    min-width: 0; overflow-wrap: anywhere; }
+  #overlay h2 { font-size: 20px; margin-bottom: 10px; }
+  #overlay p { font-size: 14.5px; line-height: 1.55; color: #c4d9e6; margin-bottom: 12px; }
+  #overlay .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* Fold cover screen and other narrow portrait widths: everything fits,
+     nothing clipped at the right edge. */
+  @media (max-width: 480px) {
+    .wrap { padding: 8px; }
+    .panel { padding: 10px 11px; border-radius: 14px; }
+    h1 { font-size: 19px; }
+    .logo { width: 28px; height: 28px; }
+    .clock { font-size: 13px; }
+    .ptitle { letter-spacing: 1px; }
+    .stat b { font-size: 17px; }
+    .stat i { font-size: 10px; letter-spacing: .4px; }
+    .aprow canvas { flex-basis: 56px; width: 56px; }
+    .aprow .db { font-size: 12px; }
+    button { padding: 10px 12px; font-size: 13.5px; }
+  }
+</style>
+</head>
+<body>
+<div class="aurora"></div>
+<div class="wrap">
+  <header>
+    <div class="logo"></div>
+    <h1>Raven<span>Scope</span></h1>
+    <div class="badge" id="modeBadge">LIVE</div>
+    <a href="lens.html" style="flex:none;padding:6px 14px;border-radius:20px;background:#35c8ff;color:#03131c;font-weight:800;text-decoration:none;font-size:14px">Lens</a>
+    <div class="clock" id="clock">--:--:--</div>
+    <div class="scanline" id="scanline">Starting sensors…</div>
+  </header>
+
+  <div class="grid">
+    <div class="col">
+      <section class="panel" id="statePanel">
+        <div class="ptitle">ROOM STATE <span class="live" id="stateLive">● LIVE</span></div>
+        <div id="stateWord" class="st-CALIBRATING">CALIBRATING</div>
+        <div class="statrow">
+          <div class="stat"><b id="energyVal">0.00</b><i>MOTION ENERGY dB RMS</i></div>
+          <div class="stat"><b id="confVal">0%</b><i>PRESENCE CONFIDENCE</i></div>
+          <div class="stat"><b id="noiseVal">—</b><i>QUIET NOISE FLOOR</i></div>
+        </div>
+        <div class="confbar"><div id="confFill"></div></div>
+        <div id="calibBox">
+          Learning the quiet room — <b>stay still or step out</b>.
+          <span id="calibSecs">30</span>s left
+          <div id="calibBar"><div id="calibFill"></div></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="ptitle">SECTOR — COARSE, NEEDS SEVERAL APs</div>
+        <div class="sector">
+          <div id="secL">LEFT<i></i></div>
+          <div id="secC">CENTER<i></i></div>
+          <div id="secR">RIGHT<i></i></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="ptitle">CAPABILITIES — HONEST TIERS</div>
+        <div class="chips">
+          <span class="chip"><b>LIVE</b> Presence</span>
+          <span class="chip"><b>LIVE</b> Motion energy</span>
+          <span class="chip"><b>LIVE</b> Activity level</span>
+          <span class="chip"><b>LIVE</b> Through-wall motion (coarse)</span>
+          <span class="chip"><b>LIVE</b> Direction L/C/R (coarse)</span>
+          <span class="chip"><b>LIVE</b> Anomaly alarm</span>
+          <span class="chip locked"><b>LOCKED</b> Breathing / heart rate — needs CSI</span>
+          <span class="chip locked"><b>LOCKED</b> Pose / skeleton — needs CSI</span>
+          <span class="chip locked"><b>LOCKED</b> Imaging / counting / ID — needs CSI</span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="ptitle">CONTROLS</div>
+        <div class="controls">
+          <button id="btnCalib">Recalibrate</button>
+          <button id="btnScan" class="ghost">Rescan APs</button>
+          <button id="btnSim" class="ghost">Simulator</button>
+          <label class="slider">Sensitivity <span id="sensVal">1.0×</span>
+            <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1">
+          </label>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel">
+        <div class="ptitle">ILLUMINATOR SCOPE <span class="live" id="scopeLive">● LIVE</span></div>
+        <canvas class="scope" id="scope"></canvas>
+      </section>
+      <section class="panel">
+        <div class="ptitle">MOTION-ENERGY WATERFALL</div>
+        <canvas class="water" id="water"></canvas>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel">
+        <div class="ptitle">ACCESS POINTS <span id="apCount"></span></div>
+        <div id="apList"><div class="empty-note">Waiting for WiFi data…</div></div>
+      </section>
+      <section class="panel">
+        <div class="ptitle">EVENT LOG</div>
+        <div id="log"></div>
+      </section>
+      <section class="panel limits">
+        <div class="ptitle">WHAT THIS CAN AND CANNOT DO</div>
+        <p><b>Real:</b> presence, motion energy and coarse through-wall motion from
+        WiFi signal wobble — strongest when a body crosses the path between this
+        phone and the router. <b>Not possible from RSSI:</b> breathing, heart rate,
+        pose, imaging, counting or identifying people. Those chips stay LOCKED
+        rather than faked.</p>
+        <p style="margin-top:8px">Android throttles WiFi scans (~4 per 2 minutes), so
+        neighbor APs refresh slowly and the connected AP carries the live signal.
+        Everything runs on this phone — the app has <b>no internet permission</b>,
+        so nothing it measures can leave the device.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <div class="card">
+    <h2>WiFi permission needed</h2>
+    <p>RavenScope senses motion from WiFi signal strength. Android only shares
+    scan results with apps holding the <b>Nearby WiFi devices</b> permission
+    (or Location on older versions). It's used only to read signal levels —
+    nothing is recorded, sent, or stored.</p>
+    <div class="row">
+      <button id="btnPerms">Grant permission</button>
+      <button id="btnSim2" class="ghost">Try the simulator</button>
+    </div>
+  </div>
+</div>
+
+<script src="dsp.js"></script>
+<script>
+'use strict';
+var dsp = new RavenDSP();
+var simMode = false;
+var permsGranted = null;
+var wifiOn = true;
+var connected = false;
+var lastScanAt = 0, scanThrottled = false, neighborCount = 0;
+var snapshot = null;
+var waterHist = [];           // energy history for waterfall
+var logLines = [];
+
+function $(id) { return document.getElementById(id); }
+function fmtTime(t) {
+  var d = new Date(t);
+  function p(n) { return (n < 10 ? '0' : '') + n; }
+  return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+function addLog(t, msg, kind) {
+  logLines.unshift({ t: t, msg: msg, kind: kind || 'info' });
+  if (logLines.length > 40) logLines.pop();
+  $('log').innerHTML = logLines.map(function (l) {
+    var cls = l.kind === 'alert' ? 'alert' : l.kind === 'anomaly' ? 'anomaly-t'
+            : l.kind === 'ok' ? 'ok' : '';
+    return '<div><span class="tm">' + fmtTime(l.t) + '</span>' +
+           '<span class="' + cls + '">' + escapeHtml(l.msg) + '</span></div>';
+  }).join('');
+}
+function fmtAgo(t, now) {
+  if (!t) return 'pending';
+  var s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 60) return s + 's ago';
+  return Math.floor(s / 60) + 'm ' + (s % 60) + 's ago';
+}
+function fmtNum(v, digits) {
+  return (typeof v === 'number' && isFinite(v)) ? v.toFixed(digits) : '—';
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+/* ---- bridge from Java -------------------------------------------------- */
+window.__perms = function (o) {
+  permsGranted = !!o.granted;
+  wifiOn = !!o.wifiOn;
+  $('overlay').style.display = (!permsGranted && !simMode) ? 'flex' : 'none';
+};
+window.__sample = function (o) {
+  if (simMode) return;
+  wifiOn = !!o.wifiOn;
+  scanThrottled = !!o.throttled;
+  connected = !!o.connected;
+  if (o.connected) dsp.addConnected(o.t, o.ssid, o.bssid, o.rssi, o.freq);
+};
+window.__scan = function (o) {
+  if (simMode) return;
+  scanThrottled = !!o.throttled;
+  if (o.fresh) lastScanAt = o.t;
+  neighborCount = o.aps.length;
+  dsp.addScan(o.t, o.aps);
+};
+
+/* ---- simulator (clearly labeled; a browser/WebView cannot read RSSI) --- */
+var sim = null;
+function startSim() {
+  simMode = true;
+  dsp = new RavenDSP();
+  waterHist = [];
+  $('modeBadge').textContent = 'SIMULATOR';
+  $('modeBadge').className = 'badge sim';
+  $('btnSim').textContent = 'Go live';
+  $('overlay').style.display = 'none';
+  addLog(Date.now(), 'Simulator on — synthetic room, not real sensing', 'ok');
+  var aps = [
+    { ssid: 'HomeNet-5G', bssid: '02:00:00:00:00:01', base: -52, freq: 5180, path: 1.0 },
+    { ssid: 'Neighbor-5G', bssid: '02:00:00:00:00:02', base: -71, freq: 5220, path: 0.5 },
+    { ssid: 'xfinitywifi', bssid: '02:00:00:00:00:03', base: -79, freq: 2437, path: 0.3 },
+    { ssid: 'Bomba-LoRa', bssid: '02:00:00:00:00:04', base: -66, freq: 2437, path: 0.7 },
+    { ssid: 'ParkOffice', bssid: '02:00:00:00:00:05', base: -83, freq: 5180, path: 0.25 }
+  ];
+  var t0 = Date.now();
+  sim = setInterval(function () {
+    var t = Date.now(), s = (t - t0) / 1000;
+    // virtual person: quiet through calibration, then walks, bursts, rests
+    var phase = s % 90, amp = 0, offset = 0;
+    if (phase > 34 && phase <= 52) { amp = 2.4; offset = -1.5; }        // walking
+    else if (phase > 52 && phase <= 62) { amp = 4.0; offset = -2.0; }   // active
+    else if (phase > 62 && phase <= 80) { amp = 0.15; offset = -3.2; }  // still, in path
+    aps.forEach(function (ap, i) {
+      var wob = Math.sin(s * 3.1 + i * 1.7) * amp * ap.path
+              + Math.sin(s * 7.3 + i) * amp * 0.45 * ap.path;
+      var noise = (Math.random() + Math.random() - 1) * 0.55;
+      var rssi = Math.round(ap.base + offset * ap.path + wob + noise);
+      if (i === 0) dsp.addConnected(t, ap.ssid, ap.bssid, rssi, ap.freq);
+      else if (t % 4000 < 260) dsp.addScan(t, [{ ssid: ap.ssid, bssid: ap.bssid, rssi: rssi, freq: ap.freq }]);
+    });
+    connected = true; neighborCount = aps.length - 1; lastScanAt = t;
+  }, 250);
+}
+function stopSim() {
+  simMode = false;
+  if (sim) clearInterval(sim);
+  sim = null;
+  dsp = new RavenDSP();
+  waterHist = [];
+  $('modeBadge').textContent = 'LIVE';
+  $('modeBadge').className = 'badge';
+  $('btnSim').textContent = 'Simulator';
+  $('overlay').style.display = (permsGranted === false) ? 'flex' : 'none';
+  addLog(Date.now(), 'Live sensing — calibrating, stay still or step out', 'ok');
+  if (window.Android && Android.rescan) Android.rescan();
+}
+
+/* ---- controls ------------------------------------------------------------ */
+$('btnCalib').onclick = function () { dsp.startCalibration(Date.now()); };
+$('btnScan').onclick = function () {
+  if (window.Android && Android.rescan) Android.rescan();
+  addLog(Date.now(), 'Scan requested (Android may throttle)', 'info');
+};
+$('btnSim').onclick = function () { simMode ? stopSim() : startSim(); };
+$('btnSim2').onclick = function () { startSim(); };
+$('btnPerms').onclick = function () {
+  if (window.Android && Android.requestPerms) Android.requestPerms();
+};
+$('sens').oninput = function () {
+  dsp.setSensitivity(parseFloat(this.value));
+  $('sensVal').textContent = parseFloat(this.value).toFixed(1) + '×';
+};
+
+/* ---- rendering ----------------------------------------------------------- */
+var scope = $('scope'), water = $('water');
+function fitCanvas(c) {
+  var r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  var w = Math.max(50, Math.round(r.width * dpr)), h = Math.max(50, Math.round(r.height * dpr));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  return { w: w, h: h, dpr: dpr };
+}
+
+function drawScope(now) {
+  var f = fitCanvas(scope), ctx = scope.getContext('2d');
+  var cx = f.w / 2, cy = f.h / 2, R = Math.min(cx, cy) - 14 * f.dpr;
+  ctx.clearRect(0, 0, f.w, f.h);
+  // rings + cross hairs
+  ctx.strokeStyle = 'rgba(46,230,107,.35)'; ctx.lineWidth = 1.2 * f.dpr;
+  [1, 0.66, 0.33].forEach(function (k) {
+    ctx.beginPath(); ctx.arc(cx, cy, R * k, 0, Math.PI * 2); ctx.stroke();
+  });
+  ctx.strokeStyle = 'rgba(46,230,107,.16)';
+  ctx.beginPath();
+  ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy);
+  ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R);
+  ctx.stroke();
+  // sweep (4 s per revolution)
+  var ang = (now % 4000) / 4000 * Math.PI * 2 - Math.PI / 2;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+  for (var i = 0; i < 36; i++) {
+    var a0 = ang - i * 0.022;
+    ctx.fillStyle = 'rgba(46,230,107,' + (0.20 * (1 - i / 36)).toFixed(3) + ')';
+    ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, R, a0 - 0.024, a0); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(140,255,180,.9)'; ctx.lineWidth = 1.6 * f.dpr;
+  ctx.beginPath(); ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(ang) * R, cy + Math.sin(ang) * R); ctx.stroke();
+
+  // blips
+  if (snapshot) {
+    snapshot.links.slice(0, 14).forEach(function (l) {
+      if (l.rssi === null) return;
+      var dist = Math.min(0.96, Math.max(0.14, (-30 - l.rssi) / 62));
+      var x = cx + Math.cos(l.bearing) * R * dist;
+      var y = cy + Math.sin(l.bearing) * R * dist;
+      var dAng = Math.abs(((ang - l.bearing) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
+      var lit = Math.max(0, 1 - dAng / 1.4);
+      var glow = Math.min(1, l.energy / 1.6);
+      var r = (l.connected ? 6 : 4.5) * f.dpr * (1 + glow * 0.7);
+      ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(46,230,107,' + (0.05 + 0.16 * lit + 0.14 * glow).toFixed(3) + ')';
+      ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = l.connected ? '#b6ffcb' : 'rgba(140,255,180,' + (0.45 + 0.55 * lit).toFixed(2) + ')';
+      ctx.fill();
+      ctx.font = (10.5 * f.dpr) + 'px sans-serif';
+      ctx.fillStyle = 'rgba(220,240,250,' + (0.55 + 0.45 * lit).toFixed(2) + ')';
+      ctx.textAlign = x > cx ? 'left' : 'right';
+      ctx.fillText(l.ssid.slice(0, 18), x + (x > cx ? 9 : -9) * f.dpr, y + 3 * f.dpr);
+    });
+  }
+  // center = this phone
+  ctx.beginPath(); ctx.arc(cx, cy, 4 * f.dpr, 0, Math.PI * 2);
+  ctx.fillStyle = '#eafff1'; ctx.fill();
+  ctx.font = (10 * f.dpr) + 'px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(180,210,225,.8)';
+  ctx.fillText('THIS PHONE', cx, cy + 16 * f.dpr);
+}
+
+function drawWater() {
+  var f = fitCanvas(water), ctx = water.getContext('2d');
+  ctx.clearRect(0, 0, f.w, f.h);
+  var n = waterHist.length;
+  if (!n) return;
+  var bw = f.w / 220;
+  for (var i = 0; i < n; i++) {
+    var v = waterHist[i];
+    var h = Math.min(1, Math.log(1 + v * 2.2) / Math.log(1 + 3.2 * 2.2)) * f.h;
+    var hue = v < 0.35 ? 210 : v < 0.8 ? 150 : v < 1.6 ? 95 : v < 2.6 ? 45 : 8;
+    ctx.fillStyle = 'hsla(' + hue + ',85%,' + (34 + Math.min(30, v * 12)) + '%,.92)';
+    ctx.fillRect(f.w - (n - i) * bw, f.h - h, Math.max(1, bw - 0.5), h);
+  }
+}
+
+var lastDomAt = 0, lastApAt = 0;
+function render() {
+  requestAnimationFrame(render);
+  // ONE clock everywhere: epoch ms, same as the samples from Java.
+  // (requestAnimationFrame's timestamp is ms-since-page-load; mixing the
+  // two clocks is what produced NaN readouts and "-1797458243s ago".)
+  var now = Date.now();
+  snapshot = dsp.tick(now);
+  snapshot.events.forEach(function (e) { addLog(e.t, e.msg, e.kind); });
+
+  if (now - lastDomAt >= 250) {
+    lastDomAt = now;
+    waterHist.push(snapshot.energy);
+    if (waterHist.length > 220) waterHist.shift();
+
+    $('clock').textContent = fmtTime(now);
+    var word = $('stateWord');
+    word.textContent = snapshot.state;
+    word.className = 'st-' + snapshot.state;
+    $('statePanel').className = 'panel' + (snapshot.anomaly ? ' anomaly' : '');
+    $('energyVal').textContent = fmtNum(snapshot.energy, 2);
+    $('confVal').textContent = Math.round((isFinite(snapshot.confidence) ? snapshot.confidence : 0) * 100) + '%';
+    $('confFill').style.width = ((isFinite(snapshot.confidence) ? snapshot.confidence : 0) * 100) + '%';
+    $('noiseVal').textContent = snapshot.calibrating ? '…' : fmtNum(snapshot.noise, 2);
+    $('calibBox').style.display = snapshot.calibrating ? 'block' : 'none';
+    if (snapshot.calibrating) {
+      $('calibFill').style.width = (snapshot.calibProgress * 100) + '%';
+      $('calibSecs').textContent = Math.ceil(30 * (1 - snapshot.calibProgress));
+    }
+    var sec = snapshot.sector;
+    [['secL', sec.L], ['secC', sec.C], ['secR', sec.R]].forEach(function (p) {
+      var el = $(p[0]);
+      el.querySelector('i').style.width = (p[1] * 100) + '%';
+      el.className = p[1] > 0.45 && snapshot.energy > snapshot.thresholds.still ? 'on' : '';
+    });
+    // scan status line — honest about Android throttling
+    var line;
+    if (simMode) line = 'Simulator: synthetic APs and a virtual person. Not real sensing.';
+    else if (!wifiOn) line = 'WiFi is OFF — turn WiFi on to sense. No connection needed, radio just has to be on.';
+    else if (permsGranted === false) line = 'Waiting for WiFi permission.';
+    else if (!connected) line = 'Not connected to a router — neighbor APs only, motion signal will be weak. Connect to WiFi for the live link.';
+    else {
+      line = 'Connected AP sampled 4×/s · ' + neighborCount + ' APs seen · neighbor scan ' +
+        fmtAgo(lastScanAt, now) +
+        (scanThrottled ? ' · scan throttled by Android — using last results' : '');
+    }
+    $('scanline').textContent = line;
+  }
+
+  if (now - lastApAt >= 1000) {
+    lastApAt = now;
+    renderAps();
+  }
+  drawScope(now);
+  drawWater();
+}
+
+function renderAps() {
+  var links = snapshot ? snapshot.links.slice(0, 10) : [];
+  $('apCount').textContent = links.length ? '· ' + links.length : '';
+  if (!links.length) {
+    $('apList').innerHTML = '<div class="empty-note">No access points yet. ' +
+      (permsGranted === false ? 'Grant the WiFi permission to see them.'
+                              : 'Waiting for the first scan…') + '</div>';
+    return;
+  }
+  $('apList').innerHTML = links.map(function (l, i) {
+    var band = l.freq >= 4900 ? '5 GHz' : l.freq ? '2.4 GHz' : '';
+    return '<div class="aprow"><span class="dot' + (l.connected ? ' conn' : '') + '"></span>' +
+      '<div class="nm">' + escapeHtml(l.ssid) +
+      '<small>' + (l.connected ? 'CONNECTED · ' : '') + band + ' · wobble ' +
+      fmtNum(l.energy, 2) + ' dB</small></div>' +
+      '<canvas data-spark="' + i + '" width="168" height="48"></canvas>' +
+      '<div class="db">' + (l.rssi === null ? '—' : l.rssi + ' dBm') + '</div></div>';
+  }).join('');
+  document.querySelectorAll('canvas[data-spark]').forEach(function (c) {
+    var l = links[parseInt(c.getAttribute('data-spark'), 10)];
+    var ctx = c.getContext('2d'), hist = l.hist.slice(-60);
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (hist.length < 2) return;
+    var vals = hist.map(function (h) { return h.v; });
+    var lo = Math.min.apply(null, vals) - 1, hi = Math.max.apply(null, vals) + 1;
+    ctx.strokeStyle = l.connected ? '#2ee66b' : 'rgba(140,220,255,.85)';
+    ctx.lineWidth = 2; ctx.beginPath();
+    hist.forEach(function (h, i) {
+      var x = i / (hist.length - 1) * (c.width - 4) + 2;
+      var y = c.height - 3 - (h.v - lo) / (hi - lo) * (c.height - 6);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+  });
+}
+
+addLog(Date.now(), 'RavenScope starting — calibrating, stay still or step out', 'ok');
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

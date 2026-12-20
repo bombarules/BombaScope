@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>RavenScope Lens</title>
+<meta name="claude:search" content="A phone viewfinder that turns the screen into a see-through-the-wall scope: hold it up, point it, and a heat-style figure appears behind the wall where motion is sensed. Night, thermal and X-ray looks over the camera image, a compass tape, a target arrow and a shutter that saves a stamped snapshot. Like a sci-fi thermal goggle or wall scanner app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--acc:#35c8ff;--warm:#ffb020;--hot:#ff4d3a;--ink:#e8f2f8;--dim:#8fb0c2;--glass:rgba(5,14,24,.62)}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:var(--ink);overflow:hidden;font:16px/1.4 Rajdhani,Roboto,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#view{position:fixed;inset:0}
+#cam,#bg,#fx{position:absolute;inset:0;width:100%;height:100%}
+#cam{object-fit:cover;display:none}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.75) 100%)}
+.scan{position:absolute;inset:0;pointer-events:none;opacity:.18;background:repeating-linear-gradient(0deg,rgba(255,255,255,.25) 0 1px,transparent 1px 3px)}
+</style>
+<div id="view">
+  <canvas id="bg"></canvas>
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="fx"></canvas>
+  <div class="vig"></div><div class="scan"></div>
+</div>
+
+<style>
+#top{position:fixed;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 12px 8px;display:flex;align-items:center;gap:10px;background:linear-gradient(var(--glass),transparent)}
+#top h1{font-size:22px;font-weight:700;letter-spacing:.5px}
+#top h1 span{color:var(--acc)}
+.badge{font-size:13px;font-weight:700;padding:2px 9px;border-radius:20px;border:1px solid;flex:none}
+.badge.sim{color:var(--warm);border-color:var(--warm);background:rgba(255,176,32,.14)}
+.badge.live{color:var(--acc);border-color:var(--acc);background:rgba(53,200,255,.14)}
+#hd{margin-left:auto;font-variant-numeric:tabular-nums;font-size:20px;font-weight:700}
+#tape{position:fixed;left:0;right:0;top:calc(max(10px,env(safe-area-inset-top)) + 40px);height:26px;pointer-events:none}
+</style>
+<header id="top">
+  <button id="back">‹ Back</button>
+  <h1>Raven<span>Scope</span><span class="lw" style="color:inherit"> Lens</span></h1>
+  <span id="badge" class="badge sim">Simulator</span>
+  <span id="hd">0°</span>
+</header>
+<canvas id="tape"></canvas>
+
+<style>
+#read{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 72px);background:rgba(5,14,24,.72);border:1px solid rgba(140,200,230,.2);border-radius:20px;padding:4px 14px 6px;display:flex;align-items:baseline;gap:8px;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden}
+#st{font-size:19px;font-weight:700;line-height:1.2}
+.bar{position:absolute;left:14px;right:14px;bottom:3px;height:2px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+#sub{font-size:14px;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+body.clean #top,body.clean #tape,body.clean #read,body.clean #modes,body.clean #note,body.clean .side,body.clean #studs{opacity:0;pointer-events:none}
+#top,#tape,#read,#modes,#note,.side,#studs{transition:opacity .25s}
+#hint{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 96px);font-size:14px;color:var(--dim);background:rgba(5,14,24,.7);padding:4px 12px;border-radius:14px;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}
+#arrow{position:fixed;top:50%;transform:translateY(-50%);font-size:18px;font-weight:700;background:var(--glass);padding:8px 12px;border-radius:12px;display:none;border:1px solid var(--warm);color:var(--warm)}
+</style>
+<div id="read" aria-live="polite">
+  <div id="st">—</div>
+  <div class="bar"><i id="cf"></i></div>
+  <div id="sub">Starting…</div>
+</div>
+<div id="arrow"></div>
+<div id="hint">Tap the screen to show the controls</div>
+
+<style>
+#studs{position:fixed;left:12px;right:12px;top:calc(max(10px,env(safe-area-inset-top)) + 74px);background:var(--glass);border:1px solid rgba(140,200,230,.2);border-radius:16px;padding:12px 14px;display:none;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);max-width:460px;margin:0 auto}
+#sWord{font-size:34px;font-weight:700;line-height:1}
+#sNum{font-size:17px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:2px}
+#sHist{width:100%;height:90px;display:block;margin:10px 0}
+#studs .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#studs button{padding:9px 16px;border-radius:12px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);font-weight:700;min-height:44px}
+#studs input{flex:1;accent-color:var(--acc);min-width:120px}
+#studs p{font-size:14px;color:var(--dim);margin-top:8px}
+#studs.hit{border-color:var(--warm);box-shadow:0 0 30px rgba(255,176,32,.45)}
+#back{display:none;padding:4px 10px;border-radius:10px;background:rgba(255,255,255,.1);font-weight:700}
+</style>
+<section id="studs" aria-live="polite">
+  <div id="sWord">Tap Zero first</div>
+  <div id="sNum">—</div>
+  <canvas id="sHist"></canvas>
+  <div class="row">
+    <button id="zero">Zero</button>
+    <label for="sens" style="font-size:14px;color:var(--dim)">Sensitivity</label>
+    <input id="sens" type="range" min="2" max="30" step="1" value="10">
+  </div>
+  <p id="sHelp">Tap Zero away from the wall. Then slide the phone's top edge slowly along the wall and mark each beep.</p>
+</section>
+
+<style>
+#bot{position:fixed;left:0;right:0;bottom:0;padding:10px 14px max(14px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--glass) 35%)}
+#modes{display:flex;justify-content:center;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+#modes button{padding:5px 13px;border-radius:18px;font-size:15px;font-weight:700;background:rgba(5,14,24,.6);border:1px solid rgba(255,255,255,.15);min-height:36px}
+#modes button[aria-pressed=true]{background:var(--acc);color:#03131c;border-color:var(--acc)}
+#ctl{display:flex;align-items:center;justify-content:space-between;max-width:440px;margin:0 auto}
+.side{width:78px;min-height:48px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);font-size:14px;font-weight:700;line-height:1.1;padding:6px}
+#shoot{width:68px;height:68px;border-radius:50%;border:4px solid #fff;background:radial-gradient(circle,#fff 52%,transparent 54%);box-shadow:0 0 22px rgba(53,200,255,.5)}
+#shoot:active{transform:scale(.93)}
+#note{text-align:center;font-size:13px;color:var(--dim);margin-top:8px}
+#pick{display:none}
+</style>
+<footer id="bot">
+  <div id="modes" role="group" aria-label="Vision mode">
+    <button data-m="night" aria-pressed="true">Night</button>
+    <button data-m="thermal" aria-pressed="false">Heat</button>
+    <button data-m="xray" aria-pressed="false">X-ray</button>
+    <button data-m="studs" aria-pressed="false">Studs</button>
+    <button data-m="room" aria-pressed="false">Room</button>
+  </div>
+  <div id="ctl">
+    <button id="camBtn" class="side">Camera</button>
+    <button id="shoot" aria-label="Take snapshot"></button>
+    <button id="lockBtn" class="side">Center on wall</button>
+  </div>
+  <p id="note">Sample data: simulated person. Drag or turn to look around · tap to hide controls.</p>
+  <input id="pick" type="file" accept="image/*" capture="environment">
+</footer>
+
+<style>
+#shot{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px}
+#shot img{max-width:100%;max-height:72vh;border-radius:12px;border:2px solid var(--acc)}
+#shot div{display:flex;gap:10px}
+#shot button{padding:12px 22px;border-radius:12px;background:var(--acc);color:#03131c;font-weight:700;font-size:17px}
+#shot button.g{background:rgba(255,255,255,.12);color:var(--ink)}
+#shot p{color:var(--dim);font-size:14px;text-align:center}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+</style>
+<div id="shot" role="dialog" aria-label="Snapshot">
+  <img id="shotImg" alt="Snapshot">
+  <p id="shotHint">Press and hold the picture to save it.</p>
+  <div><button id="saveBtn">Save</button><button id="closeBtn" class="g">Back</button></div>
+</div>
+<div id="flash"></div>
+<style>
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;pointer-events:none}
+#ui>*{pointer-events:auto}
+#ui #top,#ui #tape,#ui #bot{position:static}
+#ui #top{padding-bottom:2px}
+#ui #tape{flex:none;width:100%;height:26px;pointer-events:none}
+#mid{flex:1;min-height:0;display:flex;flex-wrap:wrap;align-content:flex-start;justify-content:center;gap:8px;padding:6px 12px;pointer-events:none!important}
+#mid>*{pointer-events:auto}
+#ui #read{position:relative;left:auto;top:auto;transform:none;min-width:200px;font-variant-numeric:tabular-nums}
+#ui #editRoom{position:static}
+#ui #studs{position:static;width:100%;max-height:100%;overflow:auto;padding:10px 12px;margin:0}
+#sWord{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#sNum{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}#sHist{height:56px;margin:6px 0}
+#studs p{font-size:13px;margin-top:6px}
+#top h1{font-size:20px;white-space:nowrap}
+#hd{font-size:18px}
+#modes{flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;scrollbar-width:none;padding:0 2px}
+#modes::-webkit-scrollbar{display:none}
+#modes button{flex:none}
+#note{transition:opacity .6s;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#note.gone{opacity:0}
+#bot{background:linear-gradient(transparent,rgba(5,14,24,.85) 25%)}
+#top h1{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+#ui #modes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;max-width:460px;margin:0 auto 10px;overflow:visible}
+#ui #modes button{padding:5px 2px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:380px){#top h1 .lw{display:none}.badge{font-size:12px;padding:1px 7px}.side{width:66px;font-size:13px}#shoot{width:60px;height:60px}}
+</style>
+
+<style>
+#editRoom{position:fixed;right:12px;top:calc(max(10px,env(safe-area-inset-top)) + 72px);display:none;padding:6px 14px;border-radius:18px;background:var(--acc);color:#03131c;font-weight:700;min-height:36px}
+body.clean #editRoom{opacity:0;pointer-events:none}
+#roomEd{position:fixed;inset:0;background:#050b14;display:none;flex-direction:column;padding:max(12px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));gap:10px;overflow:auto}
+#roomEd h2{font-size:24px;line-height:1.1}
+#roomEd .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#roomEd label{font-size:15px;color:var(--dim);display:flex;align-items:center;gap:6px}
+#roomEd input[type=number]{width:64px;font:inherit;font-size:16px;padding:6px 8px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0b1622;color:var(--ink)}
+#roomEd input[type=range]{flex:1;accent-color:var(--acc)}
+#plan{width:100%;flex:1;min-height:260px;border-radius:12px;touch-action:none;display:block}
+#roomEd button{padding:7px 12px;border-radius:12px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);font-weight:700;min-height:40px}
+#roomEd .go{background:var(--acc);color:#03131c;border-color:var(--acc)}
+#roomNote{font-size:14px;color:var(--dim)}
+</style>
+<button id="editRoom">Edit room</button>
+<section id="roomEd" role="dialog" aria-label="Room next door">
+  <div class="row" style="justify-content:space-between"><h2>Room next door</h2><button id="roomDone" class="go">Done</button></div>
+  <div class="row">
+    <label>Width <input id="rW" type="number" min="4" max="60" step="0.5"> ft</label>
+    <label>Depth <input id="rD" type="number" min="4" max="60" step="0.5"> ft</label>
+    <label>Height <input id="rH" type="number" min="6" max="20" step="0.5"> ft</label>
+  </div>
+  <label>Where you stand along your wall <input id="rYou" type="range" min="0" max="16" step="0.5"></label>
+  <canvas id="plan"></canvas>
+  <div class="row" id="selBar" style="visibility:hidden"><button id="rot">Turn 90°</button><button id="del">Remove</button><span style="font-size:14px;color:var(--dim)">Drag to move. The line shows its front.</span></div>
+  <div class="row" id="addRow"></div>
+  <div class="row" style="justify-content:space-between"><span id="roomNote"></span><button id="resetRoom">Start over</button></div>
+</section>
+
+<script>
+/*
+ * RavenScope DSP — fresh implementation from spec.
+ *
+ * Pipeline: per-link Hampel despike -> EMA baseline detrend -> windowed RMS
+ * motion energy -> weighted multi-link fusion with coherence -> hysteretic
+ * state machine (EMPTY / STILL / MOTION / ACTIVE) -> robust z-score anomaly.
+ *
+ * Honest limits: commodity WiFi RSSI is coarse. This detects presence and
+ * motion energy, including coarse motion through interior walls when a body
+ * crosses the radio path. It cannot do breathing, heart rate, pose, imaging,
+ * counting or identification — those need CSI hardware, not RSSI.
+ */
+(function (global) {
+  'use strict';
+
+  function median(a) {
+    var clean = [];
+    for (var i = 0; i < a.length; i++) {
+      if (typeof a[i] === 'number' && isFinite(a[i])) clean.push(a[i]);
+    }
+    if (!clean.length) return 0;
+    var s = clean.sort(function (x, y) { return x - y; });
+    var m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  // Every number that leaves the DSP passes through here: one bad link or
+  // one bad timestamp must never turn the whole dashboard into NaN.
+  function fin(v, fallback) {
+    return (typeof v === 'number' && isFinite(v)) ? v : fallback;
+  }
+  // Real RSSI lives roughly in -100..-10 dBm. Anything else is a sentinel
+  // (-127 = no reading, 0, positive junk) and must not enter the pipeline.
+  function validRssi(r) {
+    return typeof r === 'number' && isFinite(r) && r >= -100 && r <= -10;
+  }
+  var MAX_LINK_ENERGY = 6;    // dB RMS cap per link
+  var MAX_DETRENDED = 6;      // dB cap on a single detrended sample
+  var GAP_RESET_MS = 20000;   // sample gap after which a step is not motion
+
+  // Stable pseudo-bearing per BSSID so blips don't jump around the scope.
+  // This is a display placement, NOT a measured direction; the sector
+  // estimate only means anything relative across several APs.
+  function bearingOf(bssid) {
+    var h = 2166136261;
+    for (var i = 0; i < bssid.length; i++) {
+      h ^= bssid.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return ((h >>> 0) % 360) * Math.PI / 180;
+  }
+
+  function Link(bssid, ssid, freq, connected) {
+    this.bssid = bssid;
+    this.ssid = ssid || '(hidden)';
+    this.freq = freq || 0;
+    this.connected = !!connected;
+    this.rssi = null;
+    this.rawHist = [];      // last raw values, for despike
+    this.hist = [];         // {t, v} despiked, for sparkline
+    this.detrended = [];    // {t, d} for windowed RMS
+    this.ema = null;        // slow baseline
+    this.calibBase = null;  // frozen baseline from calibration
+    this.energy = 0;
+    this.lastSeen = 0;
+    this.sampleCount = 0;
+    this.lastGap = Infinity;  // ms between the two most recent samples
+    this.bearing = connected ? -Math.PI / 2 : bearingOf(bssid);
+  }
+
+  Link.prototype.add = function (t, rssi, calibrating) {
+    if (!validRssi(rssi) || typeof t !== 'number' || !isFinite(t)) return false;
+    // A long silence then a different level is a step (AP moved, roam,
+    // throttled scan finally landed), not a body wobbling the path.
+    // Restart this link's baselines so the step reads as zero motion.
+    var gap = this.sampleCount ? t - this.lastSeen : 0;
+    this.lastGap = this.sampleCount ? gap : Infinity;
+    if (this.sampleCount && (gap > GAP_RESET_MS || gap < 0)) {
+      this.rawHist = [];
+      this.detrended = [];
+      this.ema = rssi;
+      this.emaSlow = rssi;
+      this.energy = 0;
+    }
+    this.sampleCount++;
+    // Hampel despike: beacon jitter / roam glitches jump >7 dB in one step;
+    // a body's multipath wobble does not.
+    this.rawHist.push(rssi);
+    if (this.rawHist.length > 7) this.rawHist.shift();
+    var v = rssi;
+    if (this.rawHist.length >= 5) {
+      var med = median(this.rawHist);
+      if (Math.abs(rssi - med) > 7) v = med;
+    }
+    this.rssi = v;
+    this.lastSeen = t;
+    this.hist.push({ t: t, v: v });
+    if (this.hist.length > 240) this.hist.shift();
+
+    if (this.ema === null) { this.ema = v; this.emaSlow = v; }
+    var dt = this._lastT ? Math.max(1, t - this._lastT) : 250;
+    this._lastT = t;
+    // Fast baseline for detrending (a step change decays in seconds, so
+    // someone arriving reads as brief motion, then still). Slow baseline
+    // for the presence offset, compared against the frozen calibration
+    // baseline so a person standing still is not absorbed into "quiet".
+    var tauFast = calibrating ? 3000 : 8000;
+    var d = clamp(fin(v - this.ema, 0), -MAX_DETRENDED, MAX_DETRENDED);
+    this.ema += (1 - Math.exp(-dt / tauFast)) * d;
+    this.emaSlow += (1 - Math.exp(-dt / 35000)) * (v - this.emaSlow);
+    if (!isFinite(this.ema)) this.ema = v;
+    if (!isFinite(this.emaSlow)) this.emaSlow = v;
+    this.detrended.push({ t: t, d: d });
+    while (this.detrended.length && t - this.detrended[0].t > 4000) {
+      this.detrended.shift();
+    }
+    // Windowed RMS over the last 3 s.
+    var sum = 0, n = 0;
+    for (var i = this.detrended.length - 1; i >= 0; i--) {
+      if (t - this.detrended[i].t > 3000) break;
+      sum += this.detrended[i].d * this.detrended[i].d;
+      n++;
+    }
+    this.energy = n ? Math.min(MAX_LINK_ENERGY, fin(Math.sqrt(sum / n), 0)) : 0;
+    return true;
+  };
+
+  function RavenDSP() {
+    this.links = {};            // bssid -> Link
+    this.connectedBssid = null;
+    this.state = 'CALIBRATING';
+    this.stateSince = 0;
+    this.candidate = null;
+    this.candidateSince = 0;
+    this.sensitivity = 1.0;
+    this.calibrating = true;
+    this.calibStart = null;
+    this.calibSamples = [];
+    this.noiseMedian = 0.12;
+    this.noiseMad = 0.05;
+    this.energy = 0;
+    this.coherence = 0;
+    this.confidence = 0;
+    this.sector = { L: 0, C: 0, R: 0 };
+    this.events = [];
+    this.lastAnomalyAt = -1e9;
+    this.anomalyUntil = 0;
+  }
+
+  RavenDSP.prototype.setSensitivity = function (x) {
+    this.sensitivity = clamp(fin(x, 1.0), 0.4, 2.5);
+  };
+
+  RavenDSP.prototype.startCalibration = function (t) {
+    this.calibrating = true;
+    this.calibStart = t;
+    this.calibSamples = [];
+    this.state = 'CALIBRATING';
+    this.events.push({ t: t, kind: 'info', msg: 'Calibration started — stay still or step out for 30 s' });
+  };
+
+  RavenDSP.prototype._link = function (bssid, ssid, freq, connected) {
+    var l = this.links[bssid];
+    if (!l) {
+      l = new Link(bssid, ssid, freq, connected);
+      this.links[bssid] = l;
+    }
+    if (ssid) l.ssid = ssid;
+    if (freq) l.freq = freq;
+    if (connected) { l.connected = true; l.bearing = -Math.PI / 2; }
+    return l;
+  };
+
+  RavenDSP.prototype.addConnected = function (t, ssid, bssid, rssi, freq) {
+    if (!bssid || !validRssi(rssi)) return;
+    if (this.connectedBssid && this.connectedBssid !== bssid) {
+      var old = this.links[this.connectedBssid];
+      if (old) old.connected = false;
+      this.events.push({ t: t, kind: 'info', msg: 'Connected AP changed to ' + (ssid || bssid) });
+    }
+    if (!this.connectedBssid) {
+      this.events.push({ t: t, kind: 'info', msg: 'Connected to ' + (ssid || bssid) + ' at ' + rssi + ' dBm' });
+    }
+    this.connectedBssid = bssid;
+    this._link(bssid, ssid, freq, true).add(t, rssi, this.calibrating);
+  };
+
+  RavenDSP.prototype.addScan = function (t, aps) {
+    if (!aps || typeof aps.length !== 'number') return;
+    for (var i = 0; i < aps.length; i++) {
+      var ap = aps[i];
+      if (!ap || !ap.bssid || ap.bssid === this.connectedBssid) continue;
+      if (!validRssi(ap.rssi)) continue;   // sentinel readings never enter
+      this._link(ap.bssid, ap.ssid, ap.freq, false).add(t, ap.rssi, this.calibrating);
+    }
+  };
+
+  RavenDSP.prototype.thresholds = function () {
+    var med = fin(this.noiseMedian, 0.12);
+    var mad = Math.max(0.02, fin(this.noiseMad, 0.05));
+    var noise = fin(med + 3 * 1.4826 * mad, 0.35);
+    var s = clamp(fin(this.sensitivity, 1.0), 0.4, 2.5);
+    return {
+      noise: noise,
+      still: Math.max(0.14, noise * 1.35) / s,
+      motion: Math.max(0.38, noise * 2.2) / s,
+      active: Math.max(0.75, noise * 3.6) / s
+    };
+  };
+
+  RavenDSP.prototype.tick = function (t) {
+    if (typeof t !== 'number' || !isFinite(t)) t = Date.now();
+    if (this.calibStart === null) this.startCalibration(t);
+
+    // ---- fusion across links -------------------------------------------
+    var wSum = 0, eSum = 0, activeLinks = 0, agreeing = 0;
+    var sector = { L: 0, C: 0, R: 0 };
+    var th = this.thresholds();
+    for (var bssid in this.links) {
+      var l = this.links[bssid];
+      // Age is clamped at 0: a timestamp from the wrong clock (page-load
+      // time vs epoch) once made this hugely negative, exp() blew up to
+      // Infinity, and Inf/Inf turned every readout into NaN.
+      var age = Math.max(0, fin(t - l.lastSeen, 0));
+      if (age > 180000) continue;                    // stale: ignore
+      if (!l.sampleCount) continue;
+      var e = clamp(fin(l.energy, 0), 0, MAX_LINK_ENERGY);
+      var w;
+      if (l.connected) {
+        w = 4.0;
+      } else {
+        // Neighbor links only count when they have enough recent samples:
+        // two scans minutes apart say nothing about motion, however big
+        // the level step between them. Weight by freshness AND count.
+        if (l.sampleCount < 3 || l.lastGap > GAP_RESET_MS) {
+          e = 0;
+        }
+        w = 0.5 * Math.exp(-age / 90000) * Math.min(1, l.sampleCount / 6);
+        e = e * Math.exp(-age / 60000);              // decays between scans
+      }
+      if (!isFinite(w) || !isFinite(e) || w < 0.02) continue;
+      wSum += w;
+      eSum += w * e * e;
+      activeLinks++;
+      if (e > th.still) agreeing++;
+      // Sector: energy projected onto L/C/R by pseudo-bearing.
+      var x = Math.cos(l.bearing);                   // -1 left .. +1 right
+      sector.L += e * clamp(-x, 0, 1);
+      sector.R += e * clamp(x, 0, 1);
+      sector.C += e * (1 - Math.abs(x));
+    }
+    this.energy = (wSum > 0 && isFinite(eSum))
+      ? Math.min(MAX_LINK_ENERGY, fin(Math.sqrt(eSum / wSum), 0)) : 0;
+    // Coherence boost: several links wobbling together is a body, not noise.
+    if (activeLinks >= 3 && agreeing >= 2) {
+      this.energy = Math.min(MAX_LINK_ENERGY, this.energy * 1.15);
+    }
+    this.coherence = activeLinks ? fin(agreeing / activeLinks, 0) : 0;
+    var sTot = sector.L + sector.C + sector.R;
+    this.sector = (sTot > 0 && isFinite(sTot))
+      ? { L: fin(sector.L / sTot, 0), C: fin(sector.C / sTot, 1),
+          R: fin(sector.R / sTot, 0) }
+      : { L: 0, C: 1, R: 0 };
+
+    // ---- calibration -----------------------------------------------------
+    var calibProgress = 1;
+    if (this.calibrating) {
+      calibProgress = clamp(fin((t - this.calibStart) / 30000, 0), 0, 1);
+      if (t - this.calibStart > 3000 && isFinite(this.energy)) {
+        this.calibSamples.push(this.energy);
+      }
+      if (calibProgress >= 1 && this.calibSamples.length > 20) {
+        this.noiseMedian = fin(median(this.calibSamples), 0.12);
+        var devs = this.calibSamples.map(function (v) {
+          return Math.abs(v - this.noiseMedian);
+        }.bind(this));
+        this.noiseMad = Math.max(0.02, fin(median(devs), 0.05));
+        for (var b2 in this.links) {
+          var lk = this.links[b2];
+          if (lk.emaSlow !== null && lk.emaSlow !== undefined) lk.calibBase = lk.emaSlow;
+        }
+        this.calibrating = false;
+        this.state = 'EMPTY';
+        this.stateSince = t;
+        this.events.push({
+          t: t, kind: 'ok',
+          msg: 'Calibration done — quiet noise floor ' +
+               this.thresholds().noise.toFixed(2) + ' dB RMS'
+        });
+      }
+    }
+
+    // ---- presence offset (someone here but still) ------------------------
+    var offset = 0;
+    var conn = this.connectedBssid ? this.links[this.connectedBssid] : null;
+    if (conn && conn.calibBase !== null && conn.emaSlow !== null && conn.emaSlow !== undefined) {
+      offset = clamp(fin(Math.abs(conn.emaSlow - conn.calibBase), 0), 0, 30);
+    }
+    this.offset = offset;
+
+    // ---- state machine with hysteresis + dwell ---------------------------
+    if (!this.calibrating) {
+      var E = this.energy;
+      var cur = this.state;
+      var want;
+      if (E >= th.active || (cur === 'ACTIVE' && E >= th.active * 0.7)) want = 'ACTIVE';
+      else if (E >= th.motion || ((cur === 'MOTION' || cur === 'ACTIVE') && E >= th.motion * 0.7)) want = 'MOTION';
+      else if (E >= th.still || offset >= 1.1 ||
+               (cur === 'STILL' && (E >= th.still * 0.7 || offset >= 0.8))) want = 'STILL';
+      else want = 'EMPTY';
+
+      if (want !== cur) {
+        if (this.candidate !== want) {
+          this.candidate = want;
+          this.candidateSince = t;
+        } else if (t - this.candidateSince >= 1200) {
+          this.state = want;
+          this.stateSince = t;
+          this.candidate = null;
+          var sec = this.sector.L > this.sector.C && this.sector.L > this.sector.R ? 'LEFT'
+                  : this.sector.R > this.sector.C ? 'RIGHT' : 'CENTER';
+          this.events.push({
+            t: t,
+            kind: want === 'EMPTY' ? 'info' : 'alert',
+            msg: want === 'EMPTY' ? 'Room EMPTY'
+               : want === 'STILL' ? 'Presence — still'
+               : want + ' detected — sector ' + sec
+          });
+        }
+      } else {
+        this.candidate = null;
+      }
+
+      // ---- anomaly: robust z-score on energy -----------------------------
+      var z = fin((E - fin(this.noiseMedian, 0.12)) /
+                  (1.4826 * Math.max(0.02, fin(this.noiseMad, 0.05)) + 0.05), 0);
+      this.zScore = z;
+      if (z > 10 && E > th.motion && t - this.lastAnomalyAt > 10000) {
+        this.lastAnomalyAt = t;
+        this.anomalyUntil = t + 4000;
+        this.events.push({
+          t: t, kind: 'anomaly',
+          msg: 'Anomaly — sudden change (z=' + z.toFixed(1) + ')'
+        });
+      }
+    }
+
+    // ---- presence confidence ---------------------------------------------
+    var ratio = fin(this.energy / Math.max(0.05, th.noise), 0);
+    var conf = 1 - Math.exp(-Math.max(0, ratio - 1) / 2.2);
+    if (offset >= 1.1) conf = Math.max(conf, 0.55);
+    this.confidence = this.calibrating ? 0 : clamp(fin(conf, 0), 0, 0.99);
+
+    var links = [];
+    for (var b3 in this.links) {
+      var l3 = this.links[b3];
+      if (!l3.sampleCount) continue;
+      if (Math.max(0, t - l3.lastSeen) > 300000) continue;
+      links.push(l3);
+    }
+    links.sort(function (a, b) {
+      if (a.connected !== b.connected) return a.connected ? -1 : 1;
+      return (b.rssi || -999) - (a.rssi || -999);
+    });
+
+    var events = this.events;
+    this.events = [];
+    return {
+      t: t,
+      state: this.calibrating ? 'CALIBRATING' : this.state,
+      calibrating: this.calibrating,
+      calibProgress: calibProgress,
+      energy: fin(this.energy, 0),
+      noise: fin(th.noise, 0.35),
+      thresholds: th,
+      coherence: fin(this.coherence, 0),
+      confidence: fin(this.confidence, 0),
+      offset: fin(offset, 0),
+      sector: this.sector,
+      anomaly: t < this.anomalyUntil,
+      zScore: fin(this.zScore, 0),
+      links: links,
+      events: events
+    };
+  };
+
+  global.RavenDSP = RavenDSP;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { RavenDSP: RavenDSP, validRssi: validRssi };
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+{const ui=document.createElement('div');ui.id='ui';const mid=document.createElement('div');mid.id='mid';
+ mid.append($('read'),$('editRoom'),$('studs'));ui.append($('top'),$('tape'),mid,$('bot'));document.body.append(ui)}
+let noteT=0;function showNote(){const n=$('note');n.classList.remove('gone');clearTimeout(noteT);noteT=setTimeout(()=>n.classList.add('gone'),6000)}
+const bg=$('bg'),fx=$('fx'),tape=$('tape'),cam=$('cam');
+const bx=bg.getContext('2d'),fxx=fx.getContext('2d'),tx=tape.getContext('2d');
+const FOV=62;                       // degrees across the screen width
+const FILTERS={
+  night:'grayscale(1) brightness(.55) contrast(1.35)',
+  thermal:'grayscale(1) contrast(1.5) brightness(.4) sepia(1) hue-rotate(185deg) saturate(2.4)',
+  xray:'grayscale(1) invert(1) contrast(1.4) brightness(.45) sepia(.6) hue-rotate(160deg) saturate(1.6)',
+  studs:'brightness(.75)',
+  room:'grayscale(1) brightness(.4) contrast(1.3)'
+};
+let mode='night',heading=0,lockH=0,dragH=0,useCompass=false,camOn=false,photo=null;
+let live=!!(window.Android),dsp=window.RavenDSP?new RavenDSP():null;
+let R={state:'CALIBRATING',conf:0,rel:0,energy:0,prog:0};
+const wrap=a=>((a%360)+540)%360-180;
+
+/* ---- sizing ---- */
+let W=0,H=0,dpr=1;
+function size(){dpr=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  for(const c of[bg,fx]){c.width=W*dpr;c.height=H*dpr}
+  tape.width=W*dpr;tape.height=26*dpr;makeWall()}
+addEventListener('resize',size);
+
+/* ---- a synthetic wall for when no camera picture is available ---- */
+let wallTex=null;
+function makeWall(){const c=document.createElement('canvas');c.width=512;c.height=512;const g=c.getContext('2d');
+  g.fillStyle='#6d6a63';g.fillRect(0,0,512,512);const d=g.getImageData(0,0,512,512),p=d.data;
+  for(let i=0;i<p.length;i+=4){const n=(Math.random()-.5)*26;p[i]+=n;p[i+1]+=n;p[i+2]+=n}
+  g.putImageData(d,0,0);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,440,512,72);g.fillStyle='rgba(255,255,255,.12)';g.fillRect(0,436,512,4);
+  wallTex=c}
+
+/* ---- heading: compass when allowed, drag otherwise ---- */
+function onOri(e){let h=null;
+  if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;
+  else if(e.absolute&&typeof e.alpha==='number')h=360-e.alpha;
+  else if(typeof e.alpha==='number')h=360-e.alpha;
+  if(h!=null&&isFinite(h)){if(!useCompass){useCompass=true;lockH=h;}
+    heading=heading+wrap(h-heading)*.25}}
+function startCompass(){try{
+  const D=window.DeviceOrientationEvent;
+  const go=()=>{addEventListener('deviceorientationabsolute',onOri);addEventListener('deviceorientation',onOri)};
+  if(D&&typeof D.requestPermission==='function')D.requestPermission().then(s=>{if(s==='granted')go()}).catch(()=>{});
+  else go()}catch(e){}}
+let dx0=null,h0=0,dy0=0,p0=0,pitch=0;
+let tapX=0,tapT=0;
+fx.addEventListener('pointerdown',e=>{dx0=e.clientX;h0=dragH;dy0=e.clientY;p0=pitch;tapX=e.clientX;tapT=Date.now()});
+fx.addEventListener('pointerup',e=>{if(Math.abs(e.clientX-tapX)<8&&Date.now()-tapT<350){
+  const on=document.body.classList.toggle('clean');$('hint').style.opacity=on?'1':'0';if(on)setTimeout(()=>$('hint').style.opacity='0',2200)}});
+addEventListener('pointermove',e=>{if(dx0==null)return;dragH=h0-(e.clientX-dx0)/W*FOV;if(mode==='room')pitch=Math.max(-35,Math.min(35,p0+(e.clientY-dy0)/H*50))});
+addEventListener('pointerup',()=>dx0=null);
+const view=()=>wrap(heading+dragH);
+
+/* ---- camera: live preview where the browser allows it, else the camera app ---- */
+async function startCam(){
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+    cam.srcObject=s;cam.style.display='block';camOn=true;photo=null;applyMode();
+    $('camBtn').textContent='Camera on';return true}
+  catch(e){return false}}
+$('camBtn').onclick=async()=>{startCompass();
+  if(camOn)return;
+  if(!(await startCam()))$('pick').click()};
+$('pick').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();
+  im.onload=()=>{photo=im;$('camBtn').textContent='New photo';dragH=0};im.src=URL.createObjectURL(f)};
+
+/* ---- modes ---- */
+function applyMode(){cam.style.filter=FILTERS[mode];
+  showNote();const st=mode==='studs';$('editRoom').style.display=mode==='room'?'block':'none';$('studs').style.display=st?'block':'none';$('read').style.display=st?'none':'block';
+  try{if(window.Android){st?Android.startMag():Android.stopMag()}}catch(e){}
+  $('note').textContent=st?(window.Android?'Live magnetometer. The sensor is usually near the top of the phone.':'Sample readings here. Real readings need the RavenScope app.')
+    :mode==='room'?'Room next door, as you laid it out. Drag up or down to look at the floor or ceiling.'
+    :live?'Live Wi-Fi motion sensing. Direction is a rough left / centre / right estimate.':'Sample data: simulated person. Drag or turn to look around · tap to hide controls.';
+  document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode))}
+document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;applyMode()});
+$('lockBtn').onclick=()=>{startCompass();lockH=heading;dragH=0;flashMsg('Wall centred at '+Math.round((heading+360)%360)+'°')};
+
+/* ---- data: live from the RavenScope app, otherwise a labelled simulation ---- */
+window.__perms=()=>{};
+window.__sample=o=>{if(!live||!dsp)return;if(o.connected)dsp.addConnected(o.t,o.ssid,o.bssid,o.rssi,o.freq)};
+window.__scan=o=>{if(!live||!dsp)return;dsp.addScan(o.t,o.aps)};
+if(live){$('badge').textContent='Live Wi-Fi';$('badge').className='badge live';
+  $('note').textContent='Live Wi-Fi motion sensing. Direction is a rough left / centre / right estimate.';
+  try{Android.rescan()}catch(e){}}
+const t0=Date.now();
+function simRead(){const s=(Date.now()-t0)/1000,ph=s%60;let st,en;
+  if(ph<5){st='EMPTY';en=.05}else if(ph<20){st='MOTION';en=.55}else if(ph<30){st='ACTIVE';en=.9}
+  else if(ph<44){st='STILL';en=.3}else{st='MOTION';en=.5}
+  const moving=st==='MOTION'||st==='ACTIVE';
+  simRead.rel=(simRead.rel??-25)+(moving?Math.sin(s*.31)*.9+(st==='ACTIVE'?Math.sin(s*1.7)*.6:0):0);
+  simRead.rel=Math.max(-55,Math.min(55,simRead.rel));
+  return{state:st,conf:st==='EMPTY'?.05:Math.min(.95,.45+en*.5),rel:simRead.rel,energy:en,prog:1}}
+function liveRead(){const o=dsp.tick(Date.now()),S=o.sector||{L:0,C:0,R:0},sum=S.L+S.C+S.R;
+  const rel=sum>0?(S.R-S.L)/sum*45:0;
+  return{state:o.state,conf:o.confidence,rel:R.rel+(rel-R.rel)*.2,energy:Math.min(1,o.energy/3),prog:o.calibProgress}}
+const COL={EMPTY:'#7d97a8',STILL:'#c3cfe0',MOTION:'#35c8ff',ACTIVE:'#ffb020',CALIBRATING:'#c9a7ff'};
+const WORD={EMPTY:'Clear',STILL:'Someone still',MOTION:'Moving',ACTIVE:'Very active',CALIBRATING:'Calibrating'};
+setInterval(()=>{R=live?liveRead():simRead();
+  $('st').textContent=WORD[R.state]||R.state;$('st').style.color=COL[R.state]||'#fff';
+  $('cf').style.width=Math.round((R.state==='CALIBRATING'?R.prog:R.conf)*100)+'%';
+  $('cf').style.background=COL[R.state]||'#fff';
+  $('sub').textContent=R.state==='CALIBRATING'?'Hold still or step out · '+Math.round(R.prog*100)+'%'
+    :R.state==='EMPTY'?'nothing behind the wall':Math.round(R.conf*100)+'% · '+dirWord(R.rel)},250);
+function dirWord(r){const a=Math.round(Math.abs(r));return a<8?'straight ahead':a+'° '+(r<0?'left':'right')}
+
+/* ---- drawing ---- */
+function drawBg(v){const w=W*dpr,h=H*dpr;bx.setTransform(1,0,0,1,0,0);
+  if(camOn){bx.clearRect(0,0,w,h);return}
+  bx.filter=FILTERS[mode];
+  if(photo){const s=Math.max(w/photo.width,h/photo.height)*1.25,iw=photo.width*s,ih=photo.height*s;
+    const off=Math.max(-(iw-w)/2,Math.min((iw-w)/2,-wrap(v-lockH)/FOV*w));
+    bx.drawImage(photo,(w-iw)/2+off,(h-ih)/2,iw,ih)}
+  else{const pat=bx.createPattern(wallTex,'repeat'),off=-wrap(v-lockH)/FOV*w;
+    bx.save();bx.translate(off%512,0);bx.fillStyle=pat;bx.fillRect(-512,0,w+1024,h);bx.restore()}
+  bx.filter='none'}
+
+function px(rel,v){return W/2+wrap(lockH+rel-v)/FOV*W}
+
+let relS=0;
+function drawFx(t){const v=view();relS+=(R.rel-relS)*.05;fxx.setTransform(dpr,0,0,dpr,0,0);fxx.clearRect(0,0,W,H);
+  const hot=mode==='thermal',xr=mode==='xray',horizon=H*.56;
+  let RC=null;
+  if(mode==='room'){RC=drawRoom(v,pitch)}else{
+  // studs every ~9° of view, plus a wire run, as if the drywall were peeled back
+  fxx.strokeStyle=xr?'rgba(170,230,255,.22)':hot?'rgba(60,90,255,.25)':'rgba(255,255,255,.13)';fxx.lineWidth=10;
+  for(let a=-180;a<180;a+=9){const x=px(a,v);if(x<-20||x>W+20)continue;fxx.beginPath();fxx.moveTo(x,0);fxx.lineTo(x,H);fxx.stroke()}
+  fxx.lineWidth=2;fxx.strokeStyle=xr?'rgba(255,255,255,.3)':'rgba(255,200,80,.22)';fxx.beginPath();
+  for(let x=0;x<=W;x+=8){const y=H*.3+Math.sin((x+px(0,v))*.01)*6;x?fxx.lineTo(x,y):fxx.moveTo(x,y)}fxx.stroke();}
+
+  // the figure behind the wall
+  if(mode!=='studs'&&R.state!=='EMPTY'&&R.state!=='CALIBRATING'){
+    const top=document.body.classList.contains('clean')?60:$('read').getBoundingClientRect().bottom+8;
+    const bot=document.body.classList.contains('clean')?H-110:$('modes').getBoundingClientRect().top-8;
+    const zh=Math.max(120,bot-top),e=R.energy,c=R.conf;let x=px(relS,v);
+    let sc=Math.min(W*.42,zh/1.35)*(.9+e*.1);
+    const bob=(R.state==='STILL'?0:Math.sin(t/420)*sc*.015*(1+e));let y=top+zh/2+sc*.28+bob;
+    if(RC){const P=personInRoom(RC);if(P){x=P.x;sc=P.sc;y=P.y+bob}}
+    const jit=0,hx=x,sw=R.state==='STILL'?0:Math.sin(t/420)*sc*.05;
+    const core=hot?(e>.7?'255,90,50':'255,180,60'):xr?'235,248,255':'255,255,255';
+    const halo=hot?'255,60,30':hexRgb(COL[R.state]);
+    const body=(a,grow)=>{fxx.fillStyle=a;const g2=sc*grow;
+      fxx.beginPath();fxx.arc(hx,y-sc*.78,sc*.11+g2,0,7);fxx.fill();
+      rr(hx-sc*.17-g2,y-sc*.64-g2,sc*.34+2*g2,sc*.5+2*g2,sc*.12);
+      rr(hx-sc*.15+sw-g2,y-sc*.18,sc*.12+2*g2,sc*.55+g2,sc*.06);rr(hx+sc*.03-sw-g2,y-sc*.18,sc*.12+2*g2,sc*.55+g2,sc*.06)};
+    fxx.save();
+    fxx.filter='blur('+(10+e*6)+'px)';body(`rgba(${halo},${.55+c*.35})`,.06);   // coloured halo
+    fxx.filter='blur('+(3.5-c*1.5)+'px)';body(`rgba(${core},${.55+c*.4})`,0);  // bright core
+    fxx.restore();
+    fxx.strokeStyle=COL[R.state];fxx.lineWidth=2;fxx.setLineDash([6,6]);
+    fxx.beginPath();fxx.arc(x,y-sc*.3,sc*.62,0,7);fxx.stroke();fxx.setLineDash([]);
+    // off-screen pointer
+    const ar=$('arrow');
+    if(x<0||x>W){const d=Math.round(Math.abs(wrap(lockH+R.rel-v)));ar.style.display='block';
+      if(x<0){ar.style.left='10px';ar.style.right='';ar.textContent='◀ '+d+'°'}else{ar.style.right='10px';ar.style.left='';ar.textContent=d+'° ▶'}}
+    else ar.style.display='none';
+  }else $('arrow').style.display='none';
+
+  // reticle
+  const cx=W/2,cy=H/2;fxx.strokeStyle='rgba(255,255,255,.75)';fxx.lineWidth=1.5;
+  fxx.beginPath();fxx.arc(cx,cy,34,0,7);fxx.moveTo(cx-56,cy);fxx.lineTo(cx-40,cy);fxx.moveTo(cx+40,cy);fxx.lineTo(cx+56,cy);
+  fxx.moveTo(cx,cy-56);fxx.lineTo(cx,cy-40);fxx.moveTo(cx,cy+40);fxx.lineTo(cx,cy+56);fxx.stroke();
+  // sweep line
+  const sw=(t/2600%1)*W;const sg=fxx.createLinearGradient(sw-60,0,sw,0);sg.addColorStop(0,'rgba(53,200,255,0)');sg.addColorStop(1,'rgba(53,200,255,.25)');
+  fxx.fillStyle=sg;fxx.fillRect(sw-60,0,60,H);
+}
+function hexRgb(h){const n=parseInt(h.slice(1),16);return (n>>16)+','+((n>>8)&255)+','+(n&255)}
+function rr(x,y,w,h,r){fxx.beginPath();fxx.roundRect?fxx.roundRect(x,y,w,h,r):fxx.rect(x,y,w,h);fxx.fill()}
+
+function drawTape(){const v=(view()+360)%360,w=W;tx.setTransform(dpr,0,0,dpr,0,0);tx.clearRect(0,0,w,26);
+  tx.strokeStyle='rgba(255,255,255,.6)';tx.fillStyle='rgba(255,255,255,.85)';tx.font='600 12px Rajdhani,sans-serif';tx.textAlign='center';
+  const N=['N','NE','E','SE','S','SW','W','NW'];
+  for(let a=Math.floor((v-FOV/2)/5)*5;a<=v+FOV/2;a+=5){const x=w/2+(a-v)/FOV*w,aa=((a%360)+360)%360;
+    tx.beginPath();tx.moveTo(x,0);tx.lineTo(x,aa%15?5:10);tx.stroke();
+    if(aa%45===0)tx.fillText(N[aa/45],x,22);else if(aa%15===0)tx.fillText(aa,x,22)}
+  tx.fillStyle='#35c8ff';tx.beginPath();tx.moveTo(w/2-6,0);tx.lineTo(w/2+6,0);tx.lineTo(w/2,8);tx.fill();
+  $('hd').textContent=Math.round(v)+'°'}
+
+/* ---- stud finder: phone magnetometer picks up drywall screws and nails ---- */
+const sH=$('sHist'),sx=sH.getContext('2d');let hist=[],base=null,lastHit=0,magLive=false,sPeak=0,sText=0;
+window.__mag=o=>{magLive=true;addMag(Math.hypot(o.x,o.y,o.z))};
+function addMag(m){if(base==null)base=m;const d=Math.abs(m-base),thr=+$('sens').value;
+  hist.push(d);if(hist.length>160)hist.shift();
+  const hit=d>=thr,now=Date.now();
+  sPeak=Math.max(sPeak*.9,d);
+  if(now-sText>250||hit){sText=now;const show=Math.max(d,sPeak*.6);
+    $('sWord').textContent=hit?'Metal — mark it':show>=thr*.5?'Getting close':'Clear';
+    $('sWord').style.color=hit?'#ffb020':show>=thr*.5?'#35c8ff':'#e8f2f8';
+    $('sNum').textContent=show.toFixed(1).padStart(4,'\u2007')+' µT  ·  beeps at '+thr+' µT';
+    $('studs').classList.toggle('hit',hit)}
+  if(hit&&now-lastHit>350){lastHit=now;beep();try{window.Android&&Android.vibrate(60)}catch(e){}}
+  drawHist(thr)}
+function drawHist(thr){const w=sH.clientWidth*dpr,h=sH.clientHeight*dpr;if(sH.width!==w){sH.width=w;sH.height=h}
+  sx.clearRect(0,0,w,h);const mx=Math.max(thr*2,...hist),bw=w/160;
+  hist.forEach((d,i)=>{sx.fillStyle=d>=thr?'#ffb020':'#35c8ff';const bh=Math.max(1,d/mx*h);sx.fillRect(i*bw,h-bh,bw-1,bh)});
+  const ty=h-thr/mx*h;sx.strokeStyle='rgba(255,255,255,.5)';sx.setLineDash([4,4]);sx.beginPath();sx.moveTo(0,ty);sx.lineTo(w,ty);sx.stroke();sx.setLineDash([])}
+$('zero').onclick=()=>{base=null;hist=[];$('sWord').textContent='Zeroed';try{AC||(AC=new AudioContext())}catch(e){}};
+let AC=null;function beep(){try{AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=1200;g.gain.value=.08;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.07)}catch(e){}}
+// Browser preview: sample readings that peak as you drag across the drawn studs.
+setInterval(()=>{if(magLive||mode!=='studs')return;const a=wrap(view()-lockH),k=Math.abs(((a%9)+13.5)%9-4.5);
+  addMag(48+(Math.random()-.5)*1.2+(k<.6?(.6-k)*45:0))},60);
+if(window.Android){$('back').style.display='block';$('back').onclick=()=>{try{Android.stopMag()}catch(e){};location.href='dashboard.html'}}
+
+/* ---- Room mode: a wireframe of the room next door, drawn behind the wall ----
+   Units are feet. The shared wall runs along z = 0; the next room fills
+   x 0..W, z 0..D. You stand on your side at (room.you, 5 ft high, -4 ft). */
+const ROOM_KEY='ravenscope-room-v1';
+const SAMPLE={W:16,D:14,Hh:9,you:8,items:[
+  {t:'couch',x:4,z:7,r:270},{t:'couch',x:11.5,z:8.5,r:90},{t:'table',x:7.5,z:8.5,r:0},
+  {t:'tv',x:12,z:13.4,r:0},{t:'speaker',x:9.2,z:13.2,r:0},{t:'speaker',x:14.8,z:13.2,r:0},
+  {t:'shelf',x:14,z:2,r:0},{t:'window',x:0.15,z:5,r:90},{t:'window',x:0.15,z:10,r:90},
+  {t:'door',x:13.5,z:0.15,r:0},{t:'lamp',x:6,z:6,r:0},{t:'lamp',x:9,z:9,r:0}],sample:true};
+// footprint w (along x when r=0) by d, height h, and how each type is built
+const KIND={
+  couch:{w:7,d:3,label:'Couch'},chair:{w:3,d:3,label:'Chair'},table:{w:4,d:2,label:'Table'},
+  bed:{w:5,d:6.7,label:'Bed'},tv:{w:4.5,d:.5,label:'TV'},speaker:{w:1,d:1,label:'Speaker'},
+  shelf:{w:4,d:1.2,label:'Shelf'},desk:{w:5,d:2.5,label:'Desk'},stairs:{w:3.5,d:9,label:'Stairs'},
+  door:{w:3,d:.3,label:'Door'},window:{w:4,d:.3,label:'Window'},lamp:{w:1.2,d:1.2,label:'Light'}};
+let room=load();
+function load(){try{const r=JSON.parse(localStorage.getItem(ROOM_KEY));if(r&&r.items)return r}catch(e){}
+  return JSON.parse(JSON.stringify(SAMPLE))}
+function save(){room.sample=false;try{localStorage.setItem(ROOM_KEY,JSON.stringify(room))}catch(e){}
+  try{window.claude?.hot?.snapshot(()=>room)}catch(e){}}
+try{window.claude?.hot?.ready?.(d=>{if(d&&d.items){room=d}})}catch(e){}
+
+/* boxes for one item, in room coordinates: [x0,y0,z0,x1,y1,z1] */
+function boxesOf(it){const k=KIND[it.t],rot=it.r%180!==0,w=rot?k.d:k.w,d=rot?k.w:k.d;
+  const x0=it.x-w/2,z0=it.z-d/2,x1=x0+w,z1=z0+d,B=[];
+  // a box given in local terms: u along the item's width, v from its front (0) to back (1)
+  const loc=(u0,u1,v0,v1,y0,y1)=>{const r=((it.r%360)+360)%360;let a,b,c,e;
+    if(r===0){a=x0+u0*w;b=x0+u1*w;c=z0+v0*d;e=z0+v1*d}
+    else if(r===180){a=x1-u1*w;b=x1-u0*w;c=z1-v1*d;e=z1-v0*d}
+    else if(r===90){a=x0+v0*w;b=x0+v1*w;c=z1-u1*d;e=z1-u0*d}
+    else{a=x1-v1*w;b=x1-v0*w;c=z0+u0*d;e=z0+u1*d}
+    B.push([a,y0,c,b,y1,e])};
+  switch(it.t){
+    case'couch':loc(.1,.9,0,1,.3,1.4);loc(0,1,.72,1,.3,2.8);loc(0,.1,0,1,.3,2);loc(.9,1,0,1,.3,2);loc(0,1,0,1,0,.3);break;
+    case'chair':loc(.15,.85,0,1,.3,1.4);loc(0,1,.75,1,.3,2.8);loc(0,.15,0,1,.3,2);loc(.85,1,0,1,.3,2);break;
+    case'table':loc(0,1,0,1,1.1,1.4);loc(.05,.95,.1,.9,.1,1.1);break;
+    case'desk':loc(0,1,0,1,2.4,2.5);loc(0,.08,0,1,0,2.4);loc(.92,1,0,1,0,2.4);break;
+    case'bed':loc(0,1,0,1,0,2);loc(0,1,.95,1,0,3.6);loc(.08,.48,.78,.94,2,2.4);loc(.52,.92,.78,.94,2,2.4);break;
+    case'tv':loc(0,1,.3,.7,3.2,5.8);loc(.1,.9,0,1,0,1.7);break;
+    case'speaker':loc(0,1,0,1,0,3.6);break;
+    case'shelf':loc(0,1,0,1,0,6);break;
+    case'stairs':for(let s=0;s<12;s++)loc(0,1,s/12,(s+1)/12,s*(room.Hh/12),(s+1)*(room.Hh/12));break;
+    case'door':loc(0,1,0,1,0,6.8);break;
+    case'window':loc(0,1,0,1,3,6.5);break;
+    case'lamp':loc(0,1,0,1,room.Hh-3,room.Hh-1.8);loc(.45,.55,.45,.55,room.Hh-1.8,room.Hh);break;
+  }
+  return B}
+
+/* camera + projection */
+function camera(v,pitchDeg){const yaw=wrap(v-lockH)*Math.PI/180,p=pitchDeg*Math.PI/180;
+  return{x:room.you,y:5,z:-4,sy:Math.sin(yaw),cy:Math.cos(yaw),sp:Math.sin(p),cp:Math.cos(p),f:(W/2)/Math.tan(FOV*Math.PI/360)}}
+function toCam(C,X,Y,Z){const dx=X-C.x,dy=Y-C.y,dz=Z-C.z;
+  const cx=dx*C.cy-dz*C.sy,cz0=dx*C.sy+dz*C.cy;
+  return[cx,dy*C.cp-cz0*C.sp,dy*C.sp+cz0*C.cp]}
+const NEAR=.3;
+function seg(C,a,b){let A=toCam(C,...a),Bp=toCam(C,...b);
+  if(A[2]<NEAR&&Bp[2]<NEAR)return null;
+  if(A[2]<NEAR||Bp[2]<NEAR){const t=(NEAR-A[2])/(Bp[2]-A[2]),P=[A[0]+(Bp[0]-A[0])*t,A[1]+(Bp[1]-A[1])*t,NEAR];if(A[2]<NEAR)A=P;else Bp=P}
+  return[W/2+C.f*A[0]/A[2],H/2-C.f*A[1]/A[2],W/2+C.f*Bp[0]/Bp[2],H/2-C.f*Bp[1]/Bp[2]]}
+function proj(C,X,Y,Z){const P=toCam(C,X,Y,Z);if(P[2]<NEAR)return null;return[W/2+C.f*P[0]/P[2],H/2-C.f*P[1]/P[2],P[2]]}
+
+function roomColors(){return mode==='thermal'?{line:'120,150,255',fill:'40,60,160'}:mode==='xray'?{line:'225,245,255',fill:'120,170,210'}:{line:'200,225,255',fill:'150,180,220'}}
+
+function drawRoom(v,pitch){const C=camera(v,pitch),{W:RW,D:RD,Hh:RH}=room,col=roomColors();
+  const lines=[],faint=[];
+  // floor and ceiling grids every 2 ft, walls every 2 ft, as in a modelling viewport
+  for(let x=0;x<=RW+.01;x+=2){faint.push([[x,0,0],[x,0,RD]],[[x,RH,0],[x,RH,RD]],[[x,0,RD],[x,RH,RD]])}
+  for(let z=0;z<=RD+.01;z+=2){faint.push([[0,0,z],[RW,0,z]],[[0,RH,z],[RW,RH,z]],[[0,0,z],[0,RH,z]],[[RW,0,z],[RW,RH,z]])}
+  for(let y=0;y<=RH+.01;y+=3){faint.push([[0,y,0],[0,y,RD]],[[RW,y,0],[RW,y,RD]],[[0,y,RD],[RW,y,RD]])}
+  const corners=[[0,0,0],[RW,0,0],[RW,0,RD],[0,0,RD]];
+  for(let i=0;i<4;i++){const a=corners[i],b=corners[(i+1)%4];lines.push([a,b],[[a[0],RH,a[2]],[b[0],RH,b[2]]],[a,[a[0],RH,a[2]]])}
+  // furniture: shaded faces (far first) then outlines
+  const faces=[];
+  room.items.forEach(it=>boxesOf(it).forEach(([a,b,c,d,e,f])=>{
+    const P=[[a,b,c],[d,b,c],[d,b,f],[a,b,f],[a,e,c],[d,e,c],[d,e,f],[a,e,f]];
+    [[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]].forEach((q,k)=>{
+      const pts=q.map(i=>proj(C,...P[i]));if(pts.some(p=>!p))return;
+      faces.push({pts,z:pts.reduce((s,p)=>s+p[2],0)/4,top:k===1})});
+    [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]].forEach(([i,j])=>lines.push([P[i],P[j]]));
+    // mesh lines across the top and front, for the wireframe look
+    for(let s=1;s<4;s++){const u=a+(d-a)*s/4,w=c+(f-c)*s/4;faint.push([[u,e,c],[u,e,f]],[[a,e,w],[d,e,w]],[[u,b,c],[u,e,c]])}
+  }));
+  fxx.save();fxx.lineCap='round';
+  fxx.lineWidth=1;fxx.strokeStyle=`rgba(${col.line},.16)`;fxx.beginPath();
+  faint.forEach(([a,b])=>{const s=seg(C,a,b);if(s){fxx.moveTo(s[0],s[1]);fxx.lineTo(s[2],s[3])}});fxx.stroke();
+  faces.sort((p,q)=>q.z-p.z).forEach(F=>{fxx.fillStyle=`rgba(${col.fill},${F.top?.3:.17})`;fxx.beginPath();
+    F.pts.forEach((p,i)=>i?fxx.lineTo(p[0],p[1]):fxx.moveTo(p[0],p[1]));fxx.closePath();fxx.fill()});
+  fxx.lineWidth=1.6;fxx.strokeStyle=`rgba(${col.line},.8)`;fxx.beginPath();
+  lines.forEach(([a,b])=>{const s=seg(C,a,b);if(s){fxx.moveTo(s[0],s[1]);fxx.lineTo(s[2],s[3])}});fxx.stroke();
+  // labels on the floor under each item
+  fxx.font='600 12px Rajdhani,sans-serif';fxx.textAlign='center';fxx.fillStyle=`rgba(${col.line},.85)`;
+  room.items.forEach(it=>{if(/lamp|speaker|window|door/.test(it.t))return;const p=proj(C,it.x,0,it.z);if(p&&p[2]<40)fxx.fillText(KIND[it.t].label,p[0],p[1]+14)});
+  fxx.restore();return C}
+
+/* where the sensed person stands in the model: half way back, along the sensed direction */
+function personInRoom(C){const z=room.D*.5,rel=relS*Math.PI/180;
+  const x=Math.max(.8,Math.min(room.W-.8,room.you+Math.tan(rel)*(z+4)));
+  const foot=proj(C,x,0,z),head=proj(C,x,5.8,z);if(!foot||!head)return null;
+  const sc=(foot[1]-head[1])/1.26;return{x:foot[0],y:foot[1]-sc*.37,sc}}
+
+/* ---- the floor plan editor ---- */
+const plan=$('plan'),pg=plan.getContext('2d');let sel=-1,dragIt=null;
+function openEditor(){$('roomEd').style.display='flex';['rW','rD','rH'].forEach((id,i)=>$(id).value=[room.W,room.D,room.Hh][i]);
+  $('rYou').max=room.W;$('rYou').value=room.you;drawPlan()}
+function planGeom(){const r=plan.getBoundingClientRect(),pad=26,s=Math.min((r.width-2*pad)/room.W,(r.height-2*pad-18)/room.D);
+  return{s,ox:(r.width-room.W*s)/2,oy:pad,w:r.width,h:r.height}}
+function drawPlan(){const r=plan.getBoundingClientRect();plan.width=r.width*dpr;plan.height=r.height*dpr;
+  pg.setTransform(dpr,0,0,dpr,0,0);const G=planGeom(),X=x=>G.ox+x*G.s,Z=z=>G.oy+(room.D-z)*G.s;
+  pg.fillStyle='#0b1622';pg.fillRect(0,0,G.w,G.h);
+  pg.strokeStyle='rgba(200,225,255,.08)';pg.lineWidth=1;pg.beginPath();
+  for(let x=0;x<=room.W;x++){pg.moveTo(X(x),Z(0));pg.lineTo(X(x),Z(room.D))}
+  for(let z=0;z<=room.D;z++){pg.moveTo(X(0),Z(z));pg.lineTo(X(room.W),Z(z))}pg.stroke();
+  pg.strokeStyle='#c8e1ff';pg.lineWidth=2;pg.strokeRect(X(0),Z(room.D),room.W*G.s,room.D*G.s);
+  pg.strokeStyle='#35c8ff';pg.lineWidth=5;pg.beginPath();pg.moveTo(X(0),Z(0));pg.lineTo(X(room.W),Z(0));pg.stroke();
+  pg.font='600 13px Rajdhani,sans-serif';pg.fillStyle='#35c8ff';pg.textAlign='center';pg.fillText('Your wall',X(room.W/2),Z(0)+16);
+  pg.beginPath();pg.arc(X(room.you),Z(0)+5,5,0,7);pg.fill();
+  room.items.forEach((it,i)=>{const k=KIND[it.t],rot=it.r%180!==0,w=(rot?k.d:k.w)*G.s,d=(rot?k.w:k.d)*G.s;
+    pg.fillStyle=i===sel?'rgba(53,200,255,.45)':'rgba(200,225,255,.18)';pg.strokeStyle=i===sel?'#35c8ff':'rgba(200,225,255,.7)';pg.lineWidth=i===sel?2:1;
+    pg.fillRect(X(it.x)-w/2,Z(it.z)-d/2,w,d);pg.strokeRect(X(it.x)-w/2,Z(it.z)-d/2,w,d);
+    // a tick shows which side is the item's front
+    const r=((it.r%360)+360)%360;
+    pg.beginPath();pg.moveTo(X(it.x),Z(it.z));pg.lineTo(X(it.x)+(r===90?-w/2:r===270?w/2:0),Z(it.z)+(r===0?d/2:r===180?-d/2:0));pg.stroke();
+    pg.fillStyle='#e8f2f8';pg.fillText(k.label,X(it.x),Z(it.z)+4)});
+  $('selBar').style.visibility=sel>=0?'visible':'hidden';
+  $('roomNote').textContent=room.sample?'Sample room. Change the size and move things to match the real room.':'Saved on this phone.'}
+function hit(px_,pz_){const G=planGeom();const x=(px_-G.ox)/G.s,z=room.D-(pz_-G.oy)/G.s;
+  for(let i=room.items.length-1;i>=0;i--){const it=room.items[i],k=KIND[it.t],rot=it.r%180!==0,w=rot?k.d:k.w,d=rot?k.w:k.d;
+    if(Math.abs(x-it.x)<=w/2+.4&&Math.abs(z-it.z)<=d/2+.4)return{i,x,z}}return{i:-1,x,z}}
+plan.addEventListener('pointerdown',e=>{const r=plan.getBoundingClientRect(),h=hit(e.clientX-r.left,e.clientY-r.top);sel=h.i;
+  if(sel>=0){dragIt={dx:room.items[sel].x-h.x,dz:room.items[sel].z-h.z};plan.setPointerCapture(e.pointerId)}drawPlan()});
+plan.addEventListener('pointermove',e=>{if(!dragIt||sel<0)return;const r=plan.getBoundingClientRect(),G=planGeom();
+  const x=(e.clientX-r.left-G.ox)/G.s,z=room.D-(e.clientY-r.top-G.oy)/G.s,it=room.items[sel];
+  it.x=Math.max(0,Math.min(room.W,Math.round((x+dragIt.dx)*2)/2));it.z=Math.max(0,Math.min(room.D,Math.round((z+dragIt.dz)*2)/2));drawPlan()});
+plan.addEventListener('pointerup',()=>{if(dragIt){dragIt=null;save()}});
+$('addRow').innerHTML=Object.keys(KIND).map(k=>`<button data-k="${k}">+ ${KIND[k].label}</button>`).join('');
+$('addRow').onclick=e=>{const k=e.target.dataset.k;if(!k)return;room.items.push({t:k,x:room.W/2,z:room.D/2,r:0});sel=room.items.length-1;save();drawPlan()};
+$('rot').onclick=()=>{if(sel<0)return;room.items[sel].r=(room.items[sel].r+90)%360;save();drawPlan()};
+$('del').onclick=()=>{if(sel<0)return;room.items.splice(sel,1);sel=-1;save();drawPlan()};
+['rW','rD','rH'].forEach((id,i)=>$(id).oninput=()=>{const n=parseFloat($(id).value);if(!(n>=4&&n<=60))return;
+  room[['W','D','Hh'][i]]=n;room.you=Math.min(room.you,room.W);$('rYou').max=room.W;save();drawPlan()});
+$('rYou').oninput=()=>{room.you=parseFloat($('rYou').value);save();drawPlan()};
+$('resetRoom').onclick=()=>{room=JSON.parse(JSON.stringify(SAMPLE));sel=-1;save();room.sample=true;openEditor()};
+$('roomDone').onclick=()=>{$('roomEd').style.display='none';sel=-1};
+$('editRoom').onclick=openEditor;
+addEventListener('resize',()=>{if($('roomEd').style.display==='flex')drawPlan()});
+
+function loop(t){const v=view();drawBg(v);drawFx(t);drawTape();requestAnimationFrame(loop)}
+
+/* ---- point and shoot ---- */
+let lastBlob=null;
+$('shoot').onclick=()=>{startCompass();
+  const c=document.createElement('canvas');c.width=W*dpr;c.height=H*dpr;const g=c.getContext('2d');
+  if(camOn&&cam.videoWidth){const s=Math.max(c.width/cam.videoWidth,c.height/cam.videoHeight),iw=cam.videoWidth*s,ih=cam.videoHeight*s;
+    g.filter=FILTERS[mode];g.drawImage(cam,(c.width-iw)/2,(c.height-ih)/2,iw,ih);g.filter='none'}
+  else g.drawImage(bg,0,0);
+  g.drawImage(fx,0,0);
+  const grd=g.createRadialGradient(c.width/2,c.height/2,c.width*.3,c.width/2,c.height/2,c.width*.8);grd.addColorStop(0,'rgba(0,0,0,0)');grd.addColorStop(1,'rgba(0,0,0,.6)');g.fillStyle=grd;g.fillRect(0,0,c.width,c.height);
+  g.font=`700 ${16*dpr}px Rajdhani,sans-serif`;g.fillStyle='#35c8ff';g.textAlign='left';
+  const d=new Date(),stamp=d.toLocaleDateString()+' '+d.toLocaleTimeString();
+  g.fillText('RAVENSCOPE LENS · '+stamp,14*dpr,c.height-38*dpr);
+  g.fillText((WORD[R.state]||R.state)+' · '+Math.round(R.conf*100)+'% · heading '+Math.round((view()+360)%360)+'°'+(live?'':' · SIMULATED'),14*dpr,c.height-16*dpr);
+  $('flash').style.opacity='.8';setTimeout(()=>$('flash').style.opacity='0',90);
+  c.toBlob(b=>{lastBlob=b;$('shotImg').src=URL.createObjectURL(b);$('shot').style.display='flex'},'image/jpeg',.9)};
+$('closeBtn').onclick=()=>$('shot').style.display='none';
+let dl=null;
+try{window.claude?.use?.('downloads').then(x=>{dl=x}).catch(()=>{})}catch(e){}
+$('saveBtn').onclick=async()=>{if(!lastBlob)return;const name='ravenscope-'+Date.now()+'.jpg';
+  if(dl){try{await dl.save({filename:name,data:lastBlob});return}catch(e){}}
+  try{const a=document.createElement('a');a.href=$('shotImg').src;a.download=name;a.click()}catch(e){}
+  $('shotHint').textContent='If nothing saved, press and hold the picture and choose Save image.'};
+
+function flashMsg(m){$('sub').textContent=m}
+
+size();applyMode();requestAnimationFrame(loop);
+// Try the live camera straight away; browsers that need a tap will wait for the Camera button.
+startCam();startCompass();
+}
+</script>
+</body>
+</html>
