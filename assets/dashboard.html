@@ -159,6 +159,7 @@
     button { padding: 10px 12px; font-size: 13.5px; }
   }
 </style>
+<script src="colors.js"></script>
 </head>
 <body>
 <div class="aurora"></div>
@@ -220,6 +221,7 @@
           <button id="btnCalib">Recalibrate</button>
           <button id="btnScan" class="ghost">Rescan APs</button>
           <button id="btnSim" class="ghost">Simulator</button>
+          <button id="btnColors" class="ghost">Colors: Original</button>
           <label class="slider">Sensitivity <span id="sensVal">1.0×</span>
             <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1">
           </label>
@@ -589,5 +591,6 @@ function renderAps() {
 addLog(Date.now(), 'BombaScope starting — calibrating, stay still or step out', 'ok');
 requestAnimationFrame(render);
 </script>
+<script>window.BSColors&&BSColors.button(document.getElementById("btnColors"))</script>
 </body>
 </html>
